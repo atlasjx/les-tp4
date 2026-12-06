@@ -245,7 +245,61 @@ access control and XSS as the first security gates.
 
 \section{Phase 3 -- Pre-commit secret scanning}
 
-% To be completed.
+\subsection{Setup}
+
+Client-side secret scanning was added with the \texttt{pre-commit} framework and
+the official Gitleaks hook.
+After \texttt{pip install pre-commit}, the repository root was configured with
+\texttt{.pre-commit-config.yaml}:
+
+\begin{verbatim}
+repos:
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.28.0
+    hooks:
+      - id: gitleaks
+\end{verbatim}
+
+The hook was installed with \texttt{pre-commit install}.
+Configuration keys mean:
+
+\begin{itemize}
+  \item \texttt{repos}: list of external hook repositories to install.
+  \item \texttt{repo}: Git URL of the hook source (here, Gitleaks).
+  \item \texttt{rev}: exact Git tag/commit of that repository to use.
+  \item \texttt{hooks}: which hooks from that repository to enable.
+  \item \texttt{id}: hook identifier inside the chosen repository
+        (\texttt{gitleaks}).
+\end{itemize}
+
+\texttt{rev} is pinned so every developer and CI run uses the same scanner
+version.
+Without a pin, a floating default could change behaviour overnight and make
+local results diverge from teammates or the pipeline.
+
+\subsection{Hook tests}
+
+Staging and committing \texttt{.pre-commit-config.yaml} succeeded:
+Gitleaks reported \texttt{Passed} for that change.
+
+A second test created \texttt{test-secret.txt} with a fabricated credential
+in AWS access-key form (prefix \texttt{AKIA} plus a made-up suffix; never a
+real secret).
+The commit was blocked by Gitleaks.
+The rule that fired was \texttt{aws-access-token}
+(fingerprint on \texttt{test-secret.txt}, line~1).
+The file was then removed with \texttt{git rm --cached} and deleted from disk
+so it never entered history.
+
+\subsection{Discussion: bypasses and a server-side control}
+
+This client hook can be missed or bypassed in at least two ways:
+(1)~\texttt{git commit --no-verify} skips local hooks entirely;
+(2)~a fresh clone never runs \texttt{pre-commit install}, so commits proceed
+without Gitleaks until someone installs the hook.
+A complementary server-side control is a required GitHub Actions
+(or pre-receive) Gitleaks job on every push/PR that fails the check even when
+the developer skipped the local hook.
 
 \section{Phase 4 -- CI/CD pipeline}
 
