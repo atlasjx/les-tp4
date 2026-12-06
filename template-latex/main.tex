@@ -149,7 +149,99 @@ isolation is in place.
 
 \section{Phase 2 -- Threat modeling}
 
-% To be completed.
+\subsection{Tooling}
+
+OWASP Threat Dragon was run via Docker (\texttt{owasp/threat-dragon:stable}) on
+\texttt{http://localhost:8080}, using a local \texttt{threat-dragon/config.env}
+with generated encryption keys that is not committed to the repository.
+The resulting model is stored as
+\texttt{ThreatDragonModels/Juice Shop Secure Pipeline.json}.
+
+\subsection{Data flow diagram}
+
+The DFD models the Juice Shop container deployment used in this lab.
+Required elements and flows are:
+
+\begin{itemize}
+  \item External entity: Customer / User
+  \item Processes: Web Browser, Juice Shop Application
+  \item Data store: Juice Shop Database
+  \item Trust boundary: Docker Container Boundary
+  \item Flows: User requests; HTTP requests/responses; DB read/write and retrieved data
+\end{itemize}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\linewidth]{figures/threat-dfd.png}
+  \caption{Data flow diagram for the Juice Shop Secure Pipeline threat model
+    (exported as PNG from OWASP Threat Dragon).}
+\end{figure}
+
+\subsection{Identified threats and mitigations}
+
+Threats were identified with STRIDE, guided by the OWASP Top~10.
+At least six threats were recorded in the Threat Dragon model; the table
+summarises component, STRIDE category, description and proposed mitigation.
+
+\begin{table}[H]
+  \centering
+  \caption{Threats and mitigations for Juice Shop Secure Pipeline.}
+  \begin{tabularx}{\linewidth}{L{2.3cm}L{2.1cm}YY}
+    \toprule
+    \textbf{Component} & \textbf{STRIDE} & \textbf{Threat} & \textbf{Mitigation} \\
+    \midrule
+    Customer / User & Spoofing &
+      Account impersonation via stolen/guessed session credentials. &
+      Short-lived HttpOnly/Secure/SameSite cookies, MFA for sensitive actions,
+      session invalidation on logout. \\
+    Web Browser & Tampering &
+      Cross-site scripting (XSS) in rendered Juice Shop pages. &
+      Contextual output encoding, CSP, sanitize HTML rendering paths. \\
+    HTTP communication & Information disclosure &
+      Interception or tampering of plaintext HTTP traffic. &
+      HTTPS only, HSTS, disable plaintext HTTP in production. \\
+    Juice Shop Application & Tampering &
+      SQL injection through unsanitised input in routes/models. &
+      Parameterised queries/ORM, input validation, SAST/DAST in CI. \\
+    Juice Shop Application & Elevation of privilege &
+      Broken access control / IDOR on API routes. &
+      Server-side authorisation on every route, RBAC, access-control tests. \\
+    Juice Shop Application & Denial of service &
+      Application-layer flooding of expensive endpoints. &
+      Rate limiting, request limits, container quotas, reverse proxy. \\
+    Juice Shop Database & Information disclosure &
+      Unauthorised access to SQLite data / volume contents. &
+      No published DB ports, restrict mounts, encrypt at rest where feasible. \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\subsection{Risk ranking}
+
+Risk was scored as $\mathrm{Risk} = \mathrm{Likelihood} \times \mathrm{Impact}$
+on a 1--5 scale for each factor.
+Our ranking of the three most urgent threats is:
+
+\begin{enumerate}
+  \item \textbf{SQL injection} (4 $\times$ 5 = 20): high likelihood in an
+        intentionally vulnerable app and critical impact on confidentiality/integrity.
+  \item \textbf{Cross-site scripting} (4 $\times$ 4 = 16): common in Juice Shop
+        challenges and enables session theft in the browser trust zone.
+  \item \textbf{Broken access control / privilege escalation} (3 $\times$ 5 = 15):
+        slightly harder to trigger broadly than injection/XSS, but impact is severe.
+\end{enumerate}
+
+An independent LLM ranking of the same threat set, using the same
+likelihood/impact formula, ordered the top three as:
+(1)~SQL injection,
+(2)~broken access control,
+(3)~XSS.
+The two rankings agree that SQL injection is the highest priority.
+They differ on second place: we weighted XSS higher because of its direct
+browser impact in this DFD, while the LLM pass weighted authorisation failures
+higher due to wider data exposure once authentication is bypassed.
+Both views are defensible; the pipeline should therefore treat injection,
+access control and XSS as the first security gates.
 
 \section{Phase 3 -- Pre-commit secret scanning}
 
