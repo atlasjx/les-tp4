@@ -303,7 +303,73 @@ the developer skipped the local hook.
 
 \section{Phase 4 -- CI/CD pipeline}
 
-% To be completed.
+\subsection{Hello-world workflow}
+
+A first GitHub Actions workflow was added at
+\texttt{.github/workflows/hello-world.yml}.
+It triggers on pushes to \texttt{main} and on manual
+\texttt{workflow\_dispatch}.
+The workflow has two jobs ordered by \texttt{needs}:
+
+\begin{itemize}
+  \item \textbf{hello}: checks out the repo, sets up Node.js~20, prints a
+        greeting (including \texttt{node -v}) into \texttt{greeting.txt},
+        and uploads that file as an artifact named \texttt{greeting}.
+  \item \textbf{world}: declares \texttt{needs: hello}, so it starts only
+        after \texttt{hello} succeeds; it checks out the repo, downloads the
+        \texttt{greeting} artifact, and prints a ``world'' message together
+        with the artifact contents.
+\end{itemize}
+
+\texttt{needs} is the dependency edge between jobs.
+Without it, both jobs would start in parallel on separate runners;
+with it, job~B is gated on job~A, which is the same idea later used for
+security gates in the pipeline.
+
+\subsection{Three actions explained}
+
+\begin{enumerate}
+  \item \texttt{actions/checkout@v4} --- clones the repository onto the
+        ephemeral runner so later steps can read workflow files and project
+        sources. Each job gets a fresh machine, so checkout is repeated in
+        both jobs.
+  \item \texttt{actions/setup-node@v4} --- installs a pinned Node.js version
+        on the runner. Pinning the major version keeps the environment
+        reproducible across runs.
+  \item \texttt{actions/upload-artifact@v4} (with matching
+        \texttt{actions/download-artifact@v4}) --- publishes files from job
+        \texttt{hello} and restores them in job \texttt{world}. Artifacts are
+        how multi-job workflows share outputs when runners do not share a
+        filesystem.
+\end{enumerate}
+
+\subsection{Workflow run evidence}
+
+The workflow was pushed to \texttt{main} and completed successfully.
+
+\begin{table}[H]
+  \centering
+  \caption{Successful Hello World workflow run.}
+  \begin{tabularx}{\linewidth}{L{3.2cm}Y}
+    \toprule
+    \textbf{Field} & \textbf{Value} \\
+    \midrule
+    Workflow & Hello World \\
+    Run ID & 47670560718 \\
+    Event & \texttt{push} to \texttt{main} \\
+    Conclusion & success \\
+    Job Hello & success (approx.\ 12\,s) \\
+    Job World & success (approx.\ 8\,s; started after Hello) \\
+    Artifact & \texttt{greeting} \\
+    URL &
+      \url{https://github.com/atlasjx/les-tp4/actions/runs/47670560718} \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+This run matches the intended ``hello, world'' CI outcome: both jobs green,
+\texttt{world} ordered after \texttt{hello}, and an artifact passed between
+them.
 
 % ---------------------------------------------------------------------
 % References
