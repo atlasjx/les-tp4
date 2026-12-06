@@ -1,0 +1,176 @@
+\documentclass[11pt,a4paper]{article}
+
+% ---------------------------------------------------------------------
+% Packages
+% ---------------------------------------------------------------------
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[english]{babel}
+\usepackage{helvet}
+\renewcommand{\familydefault}{\sfdefault}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{xltabular}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage[labelsep=colon,font=small,labelfont=bf]{caption}
+\usepackage{titlesec}
+\usepackage{tocloft}
+\usepackage{xcolor}
+\usepackage[hidelinks]{hyperref}
+
+% ---------------------------------------------------------------------
+% Layout
+% ---------------------------------------------------------------------
+\setlength{\parskip}{0.6em}
+\setlength{\parindent}{0pt}
+\renewcommand{\arraystretch}{1.3}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\newcolumntype{C}[1]{>{\centering\arraybackslash}p{#1}}
+
+\titleformat{\section}{\Large\bfseries}{\thesection.}{0.5em}{}
+\titleformat{\subsection}{\large\bfseries}{\thesubsection.}{0.5em}{}
+\titleformat{\subsubsection}{\normalsize\bfseries}{}{0em}{}
+
+\setlist[itemize]{topsep=2pt,itemsep=3pt}
+
+% Table of contents: up to subsections, no leaders for sections, dots for subsections
+\setcounter{tocdepth}{2}
+\renewcommand{\cftsecleader}{\hfill}
+\renewcommand{\cftsecaftersnum}{}
+
+\begin{document}
+
+% ---------------------------------------------------------------------
+% Cover page
+% ---------------------------------------------------------------------
+\begin{titlepage}
+  \centering
+  \includegraphics[width=0.62\textwidth]{figures/uc-logo.png}\par
+  \vspace{3cm}
+  {\fontsize{26}{32}\selectfont\bfseries Software Engineering Laboratory\par}
+  \vspace{0.6cm}
+  {\large 2026/2027 \textbullet\ 1st Semester\par}
+  \vspace{2.8cm}
+  {\fontsize{22}{28}\selectfont\bfseries Deliverable 4 -- DevSecOps Pipeline\par}
+  \vspace{0.5cm}
+  {\large Exercise 1 -- Plan and Protect\par}
+  \vspace{2.2cm}
+  {\bfseries Elements of the group:\par}
+  \vspace{0.3cm}
+  Name 1 \textbullet\ 0000000000 \textbullet\ \href{mailto:uc0000000000@student.uc.pt}{uc0000000000@student.uc.pt}\par
+  Name 2 \textbullet\ 0000000000 \textbullet\ \href{mailto:uc0000000000@student.uc.pt}{uc0000000000@student.uc.pt}\par
+  Name 3 \textbullet\ 0000000000 \textbullet\ \href{mailto:uc0000000000@student.uc.pt}{uc0000000000@student.uc.pt}\par
+  \vfill
+  Coimbra, December 2026\par
+\end{titlepage}
+
+% ---------------------------------------------------------------------
+% Table of contents
+% ---------------------------------------------------------------------
+\tableofcontents
+\clearpage
+
+% ---------------------------------------------------------------------
+% Body
+% ---------------------------------------------------------------------
+\section*{Introduction}
+\addcontentsline{toc}{section}{Introduction}
+
+This report documents Exercise~1 of Deliverable~4 (DevSecOps Pipeline).
+The target application is OWASP Juice Shop, hosted in the repository
+\href{https://github.com/atlasjx/les-tp4}{atlasjx/les-tp4}.
+The work covers environment setup, threat modeling, client-side secret
+scanning, and a first GitHub Actions workflow.
+
+\section{Phase 1 -- Environment, repository and baseline application}
+
+\subsection{Repository structure}
+
+After cloning Juice Shop and cleaning upstream clutter not needed for this
+lab, the main top-level paths and their roles are:
+
+\begin{table}[H]
+  \centering
+  \caption{Top-level structure of the Juice Shop lab repository.}
+  \begin{tabularx}{\linewidth}{L{3.2cm}Y}
+    \toprule
+    \textbf{Path} & \textbf{Role} \\
+    \midrule
+    \texttt{Dockerfile} &
+      Multi-stage image build for the Juice Shop Node.js app
+      (installer + distroless runtime). \\
+    \texttt{package.json} &
+      Node.js project metadata, scripts, and npm dependencies for the backend. \\
+    \texttt{data/} &
+      Seed data, static challenge assets, and SQLite-related application data. \\
+    \texttt{frontend/} &
+      Angular SPA that serves the Juice Shop UI. \\
+    \texttt{routes/} &
+      Express route handlers exposing the intentionally vulnerable HTTP API. \\
+    \texttt{models/} &
+      Data models that map application entities to the database. \\
+    \texttt{lib/} &
+      Shared backend libraries and business-logic helpers used by routes. \\
+    \texttt{config/} &
+      Runtime configuration (environments, challenge settings). \\
+    \texttt{server.ts} / \texttt{app.ts} &
+      Application entrypoints that bootstrap Express and wire middleware/routes. \\
+    \texttt{docker-compose.yml} &
+      Lab Compose file that runs the official Juice Shop image bound to localhost. \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\subsection{Running the application}
+
+The application is started with Docker Compose using the official image
+\texttt{bkimminich/juice-shop:latest}, published only on
+\texttt{127.0.0.1:3000}:
+
+\begin{verbatim}
+docker compose -f docker-compose.yml up -d
+\end{verbatim}
+
+The UI is available at \url{http://localhost:3000}.
+
+\subsection{Reflection: binding to localhost}
+
+Juice Shop is deliberately insecure, so binding to \texttt{127.0.0.1}
+keeps the service reachable only from this machine.
+That prevents accidental exposure on the LAN or internet while
+vulnerabilities are explored.
+Localhost binding is a simple containment control until stronger network
+isolation is in place.
+
+\section{Phase 2 -- Threat modeling}
+
+% To be completed.
+
+\section{Phase 3 -- Pre-commit secret scanning}
+
+% To be completed.
+
+\section{Phase 4 -- CI/CD pipeline}
+
+% To be completed.
+
+% ---------------------------------------------------------------------
+% References
+% ---------------------------------------------------------------------
+\clearpage
+\section*{References}
+\addcontentsline{toc}{section}{References}
+
+% ---------------------------------------------------------------------
+% Appendices
+% ---------------------------------------------------------------------
+\clearpage
+\section*{Appendices}
+\addcontentsline{toc}{section}{Appendices}
+
+\end{document}

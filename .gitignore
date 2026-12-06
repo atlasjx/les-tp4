@@ -70,3 +70,15 @@ config/*.yml
 # Misc
 .playwright-mcp/
 cypress/screenshots/
+
+# LaTeX build artefacts
+*.aux
+*.fdb_latexmk
+*.fls
+*.log
+*.out
+*.toc
+*.synctex.gz
+
+# Local Threat Dragon secrets
+threat-dragon/config.env
