@@ -1,0 +1,49 @@
+name: Hello World
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  hello:
+    name: Hello
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Print greeting
+        run: |
+          echo "Hello from job 'hello' on ${{ runner.os }}"
+          node -v | tee greeting.txt
+
+      - name: Upload greeting artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: greeting
+          path: greeting.txt
+
+  world:
+    name: World
+    runs-on: ubuntu-latest
+    needs: hello
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Download greeting artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: greeting
+
+      - name: Print world
+        run: |
+          echo "World from job 'world' (runs only after 'hello' via needs)"
+          echo "Greeting artifact contents:"
+          cat greeting.txt
