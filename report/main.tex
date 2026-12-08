@@ -27,6 +27,7 @@
 % ---------------------------------------------------------------------
 \setlength{\parskip}{0.6em}
 \setlength{\parindent}{0pt}
+\setlength{\emergencystretch}{3em}
 \renewcommand{\arraystretch}{1.3}
 \newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
 \newcolumntype{Y}{>{\raggedright\arraybackslash}X}
@@ -120,7 +121,7 @@ lab, the main top-level paths and their roles are:
       Runtime configuration (environments, challenge settings). \\
     \texttt{server.ts} / \texttt{app.ts} &
       Application entrypoints that bootstrap Express and wire middleware/routes. \\
-    \texttt{docker-compose.yml} &
+    \texttt{docker-\allowbreak compose.yml} &
       Lab Compose file that runs the official Juice Shop image bound to localhost. \\
     \bottomrule
   \end{tabularx}
@@ -129,14 +130,23 @@ lab, the main top-level paths and their roles are:
 \subsection{Running the application}
 
 The application is started with Docker Compose using the official image
-\texttt{bkimminich/juice-shop:latest}, published only on
-\texttt{127.0.0.1:3000}:
+\texttt{bkimminich/\allowbreak juice-shop:\allowbreak latest}, published only on
+\texttt{127.0.0.1:\allowbreak 3000}:
 
 \begin{verbatim}
 docker compose -f docker-compose.yml up -d
 \end{verbatim}
 
 The UI is available at \url{http://localhost:3000}.
+
+% Evidence: drop the screenshot in report/figures/ with this name and it appears.
+\IfFileExists{figures/evidence-app-running.png}{%
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.9\linewidth]{figures/evidence-app-running.png}
+  \caption{Juice Shop running at \texttt{http://localhost:3000} after
+    \texttt{docker compose up -d}.}
+\end{figure}}{}
 
 \subsection{Reflection: binding to localhost}
 
@@ -151,8 +161,9 @@ isolation is in place.
 
 \subsection{Tooling}
 
-OWASP Threat Dragon was run via Docker (\texttt{owasp/threat-dragon:stable}) on
-\texttt{http://localhost:8080}, using a local \texttt{threat-dragon/config.env}
+OWASP Threat Dragon was run via Docker (\texttt{owasp/\allowbreak threat-dragon:\allowbreak stable}) on
+\texttt{http://\allowbreak localhost:\allowbreak 8080}, using a local
+\texttt{threat-dragon/\allowbreak config.env}
 with generated encryption keys that is not committed to the repository.
 The resulting model is stored as
 \texttt{ThreatDragonModels/Juice Shop Secure Pipeline.json}.
@@ -166,15 +177,21 @@ Required elements and flows are:
   \item External entity: Customer / User
   \item Processes: Web Browser, Juice Shop Application
   \item Data store: Juice Shop Database
-  \item Trust boundary: Docker Container Boundary
+  \item Trust boundaries: Docker Container Boundary (Juice Shop application
+        and database) and Client Zone (the user's device, containing the
+        customer and the web browser)
   \item Flows: User requests; HTTP requests/responses; DB read/write and retrieved data
 \end{itemize}
+
+Both HTTP flows cross from the client zone into the container boundary.
+That crossing is where authentication, input validation and transport
+protection have to be enforced, so most of the threats below sit on it.
 
 \begin{figure}[H]
   \centering
   \includegraphics[width=0.95\linewidth]{figures/threat-dfd.png}
   \caption{Data flow diagram for the Juice Shop Secure Pipeline threat model
-    (exported as PNG from OWASP Threat Dragon).}
+    (exported as PNG from OWASP Threat Dragon), with the two trust boundaries.}
 \end{figure}
 
 \subsection{Identified threats and mitigations}
@@ -220,6 +237,28 @@ summarises component, STRIDE category, description and proposed mitigation.
 
 Risk was scored as $\mathrm{Risk} = \mathrm{Likelihood} \times \mathrm{Impact}$
 on a 1--5 scale for each factor.
+A threat is rated High when the risk is 10 or more, Medium from 5 to 9 and
+Low below 5; these levels are the severities stored in the Threat Dragon model.
+
+\begin{table}[H]
+  \centering
+  \caption{Risk rating of all seven threats (Likelihood $\times$ Impact).}
+  \begin{tabularx}{\linewidth}{C{0.6cm}YL{3.1cm}C{1cm}C{1cm}C{1.1cm}L{1.6cm}}
+    \toprule
+    \textbf{\#} & \textbf{Threat} & \textbf{Component} &
+      \textbf{L} & \textbf{I} & \textbf{Risk} & \textbf{Level} \\
+    \midrule
+    1 & SQL injection & Juice Shop Application & 4 & 5 & 20 & High \\
+    2 & Cross-site scripting (XSS) & Web Browser & 4 & 4 & 16 & High \\
+    3 & Broken access control / IDOR & Juice Shop Application & 3 & 5 & 15 & High \\
+    4 & Account impersonation & Customer / User & 3 & 4 & 12 & High \\
+    5 & HTTP interception or tampering & HTTP requests flow & 3 & 4 & 12 & High \\
+    6 & Unauthorised access to database data & Juice Shop Database & 2 & 5 & 10 & High \\
+    7 & Application-layer denial of service & Juice Shop Application & 3 & 3 & 9 & Medium \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
 Our ranking of the three most urgent threats is:
 
 \begin{enumerate}
@@ -231,6 +270,7 @@ Our ranking of the three most urgent threats is:
         slightly harder to trigger broadly than injection/XSS, but impact is severe.
 \end{enumerate}
 
+% TODO: name the LLM used (model and version) and, if possible, add the prompt.
 An independent LLM ranking of the same threat set, using the same
 likelihood/impact formula, ordered the top three as:
 (1)~SQL injection,
@@ -290,6 +330,21 @@ The rule that fired was \texttt{aws-access-token}
 (fingerprint on \texttt{test-secret.txt}, line~1).
 The file was then removed with \texttt{git rm --cached} and deleted from disk
 so it never entered history.
+
+% Evidence: drop the screenshots in report/figures/ with these names and they appear.
+\IfFileExists{figures/evidence-hook-passed.png}{%
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.9\linewidth]{figures/evidence-hook-passed.png}
+  \caption{Commit of \texttt{.pre-commit-config.yaml}: the Gitleaks hook passes.}
+\end{figure}}{}
+\IfFileExists{figures/evidence-hook-blocked.png}{%
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.9\linewidth]{figures/evidence-hook-blocked.png}
+  \caption{Commit of \texttt{test-secret.txt} blocked by Gitleaks
+    (rule \texttt{aws-access-token}).}
+\end{figure}}{}
 
 \subsection{Discussion: bypasses and a server-side control}
 
@@ -371,6 +426,15 @@ This run matches the intended ``hello, world'' CI outcome: both jobs green,
 \texttt{world} ordered after \texttt{hello}, and an artifact passed between
 them.
 
+% Evidence: drop the screenshot in report/figures/ with this name and it appears.
+\IfFileExists{figures/evidence-actions-run.png}{%
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\linewidth]{figures/evidence-actions-run.png}
+  \caption{GitHub Actions run 47670560718: jobs \texttt{Hello} and
+    \texttt{World} both succeeded, ordered by \texttt{needs}.}
+\end{figure}}{}
+
 % ---------------------------------------------------------------------
 % References
 % ---------------------------------------------------------------------
@@ -378,11 +442,13 @@ them.
 \section*{References}
 \addcontentsline{toc}{section}{References}
 
-% ---------------------------------------------------------------------
-% Appendices
-% ---------------------------------------------------------------------
-\clearpage
-\section*{Appendices}
-\addcontentsline{toc}{section}{Appendices}
+\begin{itemize}
+  \item OWASP Juice Shop. \url{https://github.com/juice-shop/juice-shop}
+  \item OWASP Top 10:2025. \url{https://top10.owasp.org/2025/}
+  \item OWASP Threat Dragon. \url{https://owasp.org/www-project-threat-dragon/}
+  \item Gitleaks. \url{https://github.com/gitleaks/gitleaks}
+  \item pre-commit framework. \url{https://pre-commit.com/}
+  \item GitHub Actions documentation. \url{https://docs.github.com/en/actions}
+\end{itemize}
 
 \end{document}

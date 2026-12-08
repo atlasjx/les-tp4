@@ -56,6 +56,39 @@
           },
           {
             "position": {
+              "x": 20,
+              "y": 150
+            },
+            "size": {
+              "width": 440,
+              "height": 220
+            },
+            "attrs": {
+              "text": {
+                "text": "Client Zone Boundary"
+              },
+              "body": {
+                "stroke": "#7A0000",
+                "strokeWidth": 2,
+                "strokeDasharray": "10 5",
+                "fill": "transparent"
+              }
+            },
+            "visible": true,
+            "shape": "trust-boundary-box",
+            "zIndex": 1,
+            "id": "dfaf5c4d-f1bd-4134-a935-48e0ebe8c068",
+            "data": {
+              "type": "tm.Boundary",
+              "name": "Client Zone Boundary",
+              "description": "Trust boundary of the user's device: the customer and the web browser, outside the control of the Juice Shop deployment.",
+              "isTrustBoundary": true,
+              "hasOpenThreats": false,
+              "threats": []
+            }
+          },
+          {
+            "position": {
               "x": 40,
               "y": 220
             },
