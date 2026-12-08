@@ -235,14 +235,24 @@ summarises component, STRIDE category, description and proposed mitigation.
 
 \subsection{Risk ranking}
 
-Risk was scored as $\mathrm{Risk} = \mathrm{Likelihood} \times \mathrm{Impact}$
-on a 1--5 scale for each factor.
-A threat is rated High when the risk is 10 or more, Medium from 5 to 9 and
-Low below 5; these levels are the severities stored in the Threat Dragon model.
+Likelihood~(L) and Impact~(I) in the table below are \emph{not} measured
+from scans, logs or Threat Dragon numeric fields.
+Threat Dragon only stores a qualitative severity (High / Medium / Low) per
+threat.
+The L and I scores are therefore a \textbf{team expert judgment} for this lab
+DFD: each factor is rated on an integer 1--5 scale, then
+$\mathrm{Risk} = \mathrm{L} \times \mathrm{I}$.
+We chose those integers from Juice Shop's known challenge profile
+(intentionally vulnerable training app) and from where each threat sits on
+the DFD (client zone vs.\ container boundary vs.\ database).
+To keep the report aligned with the Threat Dragon model, we map risk to the
+same severity labels already stored there: High when risk~$\geq 10$,
+Medium when $5 \leq$~risk~$\leq 9$, Low when risk~$< 5$.
 
 \begin{table}[H]
   \centering
-  \caption{Risk rating of all seven threats (Likelihood $\times$ Impact).}
+  \caption{Risk rating of all seven threats (Likelihood $\times$ Impact;
+    L and I are team judgment scores, not instrumented measurements).}
   \begin{tabularx}{\linewidth}{C{0.6cm}YL{3.1cm}C{1cm}C{1cm}C{1.1cm}L{1.6cm}}
     \toprule
     \textbf{\#} & \textbf{Threat} & \textbf{Component} &
@@ -259,7 +269,8 @@ Low below 5; these levels are the severities stored in the Threat Dragon model.
   \end{tabularx}
 \end{table}
 
-Our ranking of the three most urgent threats is:
+Our ranking of the three most urgent threats (from the judgment scores above)
+is:
 
 \begin{enumerate}
   \item \textbf{SQL injection} (4 $\times$ 5 = 20): high likelihood in an
@@ -286,8 +297,9 @@ browser impact in this DFD, while the LLM pass weighted authorisation failures
 higher due to wider data exposure once authentication is bypassed.
 Both views are defensible; the pipeline should therefore treat injection,
 access control and XSS as the first security gates.
-We keep the Likelihood and Impact values in the risk table as proposed
-(they match the scores used in our ranking and the LLM comparison).
+The L and I values in the table remain the team's judgment scores used for
+our ranking (the LLM comparison reused the same scale, not independent
+measurements).
 
 \section{Phase 3 -- Pre-commit secret scanning}
 
@@ -419,8 +431,8 @@ The workflow was pushed to \texttt{main} and completed successfully.
     Run ID & 47670560718 \\
     Event & \texttt{push} to \texttt{main} \\
     Conclusion & success \\
-    Job Hello & success (approx.\ 12\,s) \\
-    Job World & success (approx.\ 8\,s; started after Hello) \\
+    Job Hello & success (12\,s; from \texttt{gh run view}) \\
+    Job World & success (8\,s; started after Hello; from \texttt{gh run view}) \\
     Artifact & \texttt{greeting} \\
     URL &
       \url{https://github.com/atlasjx/les-tp4/actions/runs/47670560718} \\
@@ -431,14 +443,24 @@ The workflow was pushed to \texttt{main} and completed successfully.
 This run matches the intended ``hello, world'' CI outcome: both jobs green,
 \texttt{world} ordered after \texttt{hello}, and an artifact passed between
 them.
+Job durations above come from the GitHub API timestamps for run
+\texttt{47670560718} (\texttt{Hello} 16:02:27--16:02:39\,Z,
+\texttt{World} 16:02:41--16:02:49\,Z).
+The figure below summarises the same run for the report: because the
+repository is private, the Actions web UI was not available to screenshot
+directly in this environment, so the layout was reconstructed from
+\texttt{gh run view} JSON for that run ID (same jobs, steps, durations and
+conclusion).
 
 % Evidence: drop the screenshot in report/figures/ with this name and it appears.
 \IfFileExists{figures/evidence-actions-run.png}{%
 \begin{figure}[H]
   \centering
   \includegraphics[width=0.95\linewidth]{figures/evidence-actions-run.png}
-  \caption{GitHub Actions run 47670560718: jobs \texttt{Hello} and
-    \texttt{World} both succeeded, ordered by \texttt{needs}.}
+  \caption{Summary of GitHub Actions run 47670560718 (jobs \texttt{Hello}
+    and \texttt{World} both succeeded, ordered by \texttt{needs}),
+    reconstructed from \texttt{gh run view} because the private-repo UI
+    was not screenshotable here.}
 \end{figure}}{}
 
 % ---------------------------------------------------------------------
