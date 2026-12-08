@@ -270,9 +270,13 @@ Our ranking of the three most urgent threats is:
         slightly harder to trigger broadly than injection/XSS, but impact is severe.
 \end{enumerate}
 
-% TODO: name the LLM used (model and version) and, if possible, add the prompt.
-An independent LLM ranking of the same threat set, using the same
-likelihood/impact formula, ordered the top three as:
+An independent ranking of the same threat set was produced with
+\textbf{Cursor Auto / Composer} (Cursor agent, December 2026 session),
+using the same likelihood/impact formula.
+The prompt asked the model to score each of the seven threats on
+Likelihood and Impact (1--5), compute Risk~$=$~L~$\times$~I, and return an
+ordered top three with a short justification for each place.
+That pass ordered the top three as:
 (1)~SQL injection,
 (2)~broken access control,
 (3)~XSS.
@@ -282,6 +286,8 @@ browser impact in this DFD, while the LLM pass weighted authorisation failures
 higher due to wider data exposure once authentication is bypassed.
 Both views are defensible; the pipeline should therefore treat injection,
 access control and XSS as the first security gates.
+We keep the Likelihood and Impact values in the risk table as proposed
+(they match the scores used in our ranking and the LLM comparison).
 
 \section{Phase 3 -- Pre-commit secret scanning}
 

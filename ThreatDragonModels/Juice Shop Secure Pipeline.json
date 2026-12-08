@@ -36,9 +36,10 @@
               },
               "body": {
                 "stroke": "#7A0000",
-                "strokeWidth": 2,
-                "strokeDasharray": "10 5",
-                "fill": "transparent"
+                "strokeWidth": 2.5,
+                "strokeDasharray": "8 4",
+                "fill": "#fff8f8",
+                "fillOpacity": 0.2
               }
             },
             "visible": true,
@@ -56,12 +57,12 @@
           },
           {
             "position": {
-              "x": 20,
-              "y": 150
+              "x": 15,
+              "y": 140
             },
             "size": {
-              "width": 440,
-              "height": 220
+              "width": 450,
+              "height": 240
             },
             "attrs": {
               "text": {
@@ -69,9 +70,10 @@
               },
               "body": {
                 "stroke": "#7A0000",
-                "strokeWidth": 2,
-                "strokeDasharray": "10 5",
-                "fill": "transparent"
+                "strokeWidth": 2.5,
+                "strokeDasharray": "8 4",
+                "fill": "#fff8f8",
+                "fillOpacity": 0.2
               }
             },
             "visible": true,
@@ -103,7 +105,7 @@
               "body": {
                 "stroke": "#333333",
                 "strokeWidth": 1.5,
-                "strokeDasharray": null
+                "strokeDasharray": ""
               }
             },
             "visible": true,
@@ -149,7 +151,7 @@
               "body": {
                 "stroke": "#333333",
                 "strokeWidth": 1.5,
-                "strokeDasharray": null
+                "strokeDasharray": ""
               }
             },
             "visible": true,
@@ -198,7 +200,7 @@
               "body": {
                 "stroke": "#333333",
                 "strokeWidth": 1.5,
-                "strokeDasharray": null
+                "strokeDasharray": ""
               }
             },
             "visible": true,
@@ -267,12 +269,12 @@
               "topLine": {
                 "stroke": "#333333",
                 "strokeWidth": 2,
-                "strokeDasharray": null
+                "strokeDasharray": ""
               },
               "bottomLine": {
                 "stroke": "#333333",
                 "strokeWidth": 2,
-                "strokeDasharray": null
+                "strokeDasharray": ""
               }
             },
             "visible": true,
