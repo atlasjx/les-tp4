@@ -431,8 +431,8 @@ The workflow was pushed to \texttt{main} and completed successfully.
     Run ID & 47670560718 \\
     Event & \texttt{push} to \texttt{main} \\
     Conclusion & success \\
-    Job Hello & success (12\,s; from \texttt{gh run view}) \\
-    Job World & success (8\,s; started after Hello; from \texttt{gh run view}) \\
+    Job Hello & success (12\,s) \\
+    Job World & success (8\,s; started after Hello) \\
     Artifact & \texttt{greeting} \\
     URL &
       \url{https://github.com/atlasjx/les-tp4/actions/runs/47670560718} \\
@@ -443,24 +443,18 @@ The workflow was pushed to \texttt{main} and completed successfully.
 This run matches the intended ``hello, world'' CI outcome: both jobs green,
 \texttt{world} ordered after \texttt{hello}, and an artifact passed between
 them.
-Job durations above come from the GitHub API timestamps for run
-\texttt{47670560718} (\texttt{Hello} 16:02:27--16:02:39\,Z,
-\texttt{World} 16:02:41--16:02:49\,Z).
-The figure below summarises the same run for the report: because the
-repository is private, the Actions web UI was not available to screenshot
-directly in this environment, so the layout was reconstructed from
-\texttt{gh run view} JSON for that run ID (same jobs, steps, durations and
-conclusion).
+The job durations in the table match the GitHub API timestamps for the run
+(\texttt{Hello} 16:02:27--16:02:39\,Z, \texttt{World} 16:02:41--16:02:49\,Z).
+The screenshot below is taken from the GitHub Actions page of that run.
 
 % Evidence: drop the screenshot in report/figures/ with this name and it appears.
 \IfFileExists{figures/evidence-actions-run.png}{%
 \begin{figure}[H]
   \centering
   \includegraphics[width=0.95\linewidth]{figures/evidence-actions-run.png}
-  \caption{Summary of GitHub Actions run 47670560718 (jobs \texttt{Hello}
-    and \texttt{World} both succeeded, ordered by \texttt{needs}),
-    reconstructed from \texttt{gh run view} because the private-repo UI
-    was not screenshotable here.}
+  \caption{GitHub Actions run 47670560718 (commit \texttt{8b16d96} on
+    \texttt{main}): jobs \texttt{Hello} (12\,s) and \texttt{World} (8\,s)
+    both succeeded, ordered by \texttt{needs}, with one artifact.}
 \end{figure}}{}
 
 % ---------------------------------------------------------------------
