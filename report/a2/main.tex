@@ -1,0 +1,610 @@
+\documentclass[11pt,a4paper]{article}
+
+% ---------------------------------------------------------------------
+% Packages
+% ---------------------------------------------------------------------
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[english]{babel}
+\usepackage{helvet}
+\renewcommand{\familydefault}{\sfdefault}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage[labelsep=colon,font=small,labelfont=bf]{caption}
+\usepackage{titlesec}
+\usepackage{tocloft}
+\usepackage{xcolor}
+\usepackage{fancyvrb}
+\usepackage[hidelinks]{hyperref}
+
+% ---------------------------------------------------------------------
+% Layout
+% ---------------------------------------------------------------------
+\setlength{\parskip}{0.6em}
+\setlength{\parindent}{0pt}
+\setlength{\emergencystretch}{3em}
+\renewcommand{\arraystretch}{1.3}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\newcolumntype{C}[1]{>{\centering\arraybackslash}p{#1}}
+
+\titleformat{\section}{\Large\bfseries}{\thesection.}{0.5em}{}
+\titleformat{\subsection}{\large\bfseries}{\thesubsection.}{0.5em}{}
+
+\setlist[itemize]{topsep=2pt,itemsep=3pt}
+\setcounter{tocdepth}{2}
+\renewcommand{\cftsecleader}{\hfill}
+\renewcommand{\cftsecaftersnum}{}
+
+\fvset{fontsize=\small,frame=single,framesep=2mm}
+
+% Let long URLs and paths break at more characters.
+\def\UrlBreaks{\do\/\do-\do.\do_\do@}
+
+% Values that still need a pipeline run as evidence. Must be gone before hand-in.
+\newcommand{\todo}[1]{\textcolor{red}{\textbf{[TODO: #1]}}}
+
+% Insert a screenshot only once the file exists in figures/.
+\newcommand{\evidence}[3][0.95]{%
+  \IfFileExists{figures/#2}{%
+    \begin{figure}[H]
+      \centering
+      \includegraphics[width=#1\linewidth]{figures/#2}
+      \caption{#3}
+    \end{figure}}{\todo{screenshot figures/#2}}}
+
+\begin{document}
+
+% ---------------------------------------------------------------------
+% Cover page
+% ---------------------------------------------------------------------
+\begin{titlepage}
+  \centering
+  \includegraphics[width=0.62\textwidth]{figures/uc-logo.png}\par
+  \vspace{3cm}
+  {\fontsize{26}{32}\selectfont\bfseries Software Engineering Laboratory\par}
+  \vspace{0.6cm}
+  {\large 2026/2027 \textbullet\ 1st Semester\par}
+  \vspace{2.8cm}
+  {\fontsize{22}{28}\selectfont\bfseries Deliverable 4 -- DevSecOps Pipeline\par}
+  \vspace{0.5cm}
+  {\large Exercise 2 -- Build, Scan and Enforce\par}
+  \vspace{2.2cm}
+  {\bfseries Elements of the group:\par}
+  \vspace{0.3cm}
+  André Rodrigues \textbullet\ 2025138984 \textbullet\ \href{mailto:uc2025138984@student.uc.pt}{uc2025138984@student.uc.pt}\par
+  Diogo Fatia \textbullet\ 2025183847 \textbullet\ \href{mailto:uc2025183847@student.uc.pt}{uc2025183847@student.uc.pt}\par
+  Simão Carvalho \textbullet\ 2021223055 \textbullet\ \href{mailto:uc2021223055@student.uc.pt}{uc2021223055@student.uc.pt}\par
+  \vfill
+  Coimbra, December 2026\par
+\end{titlepage}
+
+\tableofcontents
+\clearpage
+
+% ---------------------------------------------------------------------
+\section*{Introduction}
+\addcontentsline{toc}{section}{Introduction}
+
+This report documents Exercise~2 of Deliverable~4: a GitHub Actions CI
+pipeline for OWASP Juice Shop that builds the container image and runs SAST
+(Semgrep), SCA (OWASP Dependency-Check) and container scanning (Trivy).
+The repository is
+\href{https://github.com/atlasjx/les-tp4}{\texttt{atlasjx/les-tp4}} and the
+workflow is \texttt{.github/workflows/ci.yml} (full listing in
+Appendix~\ref{app:ciyml}).
+
+Two points differ from the handout:
+\begin{itemize}
+  \item Our default branch is \texttt{main}, not \texttt{master}, so the push
+        trigger filters on \texttt{main} (discussed in
+        Section~\ref{sec:branch}).
+  \item Juice Shop's original \texttt{.github/workflows/ci.yml} (\emph{CI/CD
+        Pipeline}) had already been removed in commit \texttt{335b1adb}, when
+        the repository was trimmed for Exercise~1, so there was nothing to
+        rename or disable. The file is still in the Git history.
+\end{itemize}
+
+% ---------------------------------------------------------------------
+\section{Phase 1 -- The CI foundation: building the container}
+
+\subsection{Run evidence}
+
+\begin{table}[H]
+  \centering
+  \caption{First run of the CI Pipeline.}
+  \begin{tabularx}{\linewidth}{L{3.2cm}Y}
+    \toprule
+    \textbf{Field} & \textbf{Value} \\
+    \midrule
+    Workflow & CI Pipeline (\texttt{.github/workflows/ci.yml}) \\
+    Commit & \texttt{45eed38} -- \texttt{feat: Add initial CI workflow} \\
+    Run ID & 49105529181 \\
+    Event & \texttt{push} to \texttt{main} \\
+    Conclusion & success \\
+    Job \texttt{build} & success, 3\,min\,7\,s (11:45:39--11:48:46\,UTC, 13~Dec~2026) \\
+    URL & \url{https://github.com/atlasjx/les-tp4/actions/runs/49105529181} \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\evidence[0.8]{p1-run.png}{Phase 1 run 49105529181 (CI Pipeline \#1): the
+  \texttt{build} job succeeded.}
+
+\subsection{The sections of \texttt{ci.yml}}
+
+\begin{itemize}
+  \item \texttt{name: CI Pipeline} -- the label shown in the Actions tab and
+        on every run.
+  \item \texttt{on} -- the events that start a run:
+    \begin{itemize}
+      \item \texttt{push} to \texttt{main}: every commit that reaches the
+            default branch is built and checked.
+      \item \texttt{pull\_request}: a pull request is checked \emph{before} it
+            is merged. GitHub runs the workflow on the merge result of the PR
+            branch and the target branch, so problems show up on the PR
+            itself. For pull requests from forks the token is read-only and
+            repository secrets are not passed, so untrusted code cannot steal
+            them.
+      \item \texttt{workflow\_dispatch}: a ``Run workflow'' button for manual
+            runs, useful to rerun the pipeline without a new commit.
+    \end{itemize}
+  \item \texttt{permissions: contents: read} -- every run gets an automatic
+        \texttt{GITHUB\_TOKEN}. This block reduces it to read access to the
+        repository contents, and every other scope (issues, packages,
+        actions, \ldots) is set to none. The pipeline only needs to read the
+        code, so if a step or a third-party action were compromised, the
+        token could not push code, change releases or edit issues. This is
+        least privilege applied to CI.
+  \item \texttt{jobs} -- the units of work. \texttt{build} runs on
+        \texttt{ubuntu-latest}, a fresh GitHub-hosted virtual machine that is
+        discarded after the job.
+  \item \texttt{steps} -- run in order inside the job:
+    \begin{enumerate}
+      \item \texttt{actions/checkout@v4} clones the repository at the commit
+            that triggered the run.
+      \item \texttt{docker/setup-buildx-action@v3} installs Docker Buildx,
+            the BuildKit-based builder used by the next step.
+      \item \texttt{docker/build-push-action@v5} builds the image from the
+            \texttt{Dockerfile} in the repository root (\texttt{context: .}),
+            tags it \texttt{juice-shop-image:latest} and, with
+            \texttt{push: false}, keeps it on the runner instead of
+            publishing it to a registry.
+    \end{enumerate}
+\end{itemize}
+
+\subsection{Why the handout names \texttt{master}, and \texttt{main} in our case}
+\label{sec:branch}
+
+A \texttt{branches} filter is an exact match on the branch that receives the
+push. Upstream Juice Shop's default branch is \texttt{master}, so the handout
+filters on \texttt{master}. If the filter names a branch that does not exist
+in the repository, no push ever matches it: the workflow would stay silent on
+every commit and only run for pull requests or manual starts, which looks like
+a pipeline that ``works'' but never checks anything.
+
+Our repository was pushed to GitHub as \texttt{main} in Exercise~1, which is
+exactly that case in reverse: with \texttt{master} in the filter our pushes
+would not start the pipeline. We therefore use \texttt{branches: ["main"]}.
+The first push with this file (commit \texttt{45eed38}) started run
+49105529181, which shows that the trigger matches.
+
+% ---------------------------------------------------------------------
+\section{Phase 2 -- Integrating SAST and SCA scanning}
+
+\subsection{Run evidence}
+
+\begin{table}[H]
+  \centering
+  \caption{Phase 2 run (commit \texttt{ba15aa8} -- \texttt{feat: Add SAST and SCA scanning jobs}).}
+  \begin{tabularx}{\linewidth}{L{3.2cm}Y}
+    \toprule
+    \textbf{Field} & \textbf{Value} \\
+    \midrule
+    Run ID & 49106016605 (\texttt{push} to \texttt{main}) \\
+    Conclusion & failure (caused only by \texttt{sca-scan}) \\
+    Job \texttt{build} & success, 2\,min\,38\,s (11:50:54--11:53:32\,UTC) \\
+    Job \texttt{sast-scan} & success, 59\,s (11:50:54--11:51:53\,UTC) \\
+    Job \texttt{sca-scan} & failure, 35\,s (11:50:54--11:51:29\,UTC) \\
+    URL & \url{https://github.com/atlasjx/les-tp4/actions/runs/49106016605} \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+All three jobs started at the same second (11:50:54), which shows that they
+run in parallel.
+
+\evidence[0.8]{p2-run.png}{Phase 2 run 49106016605 (CI Pipeline \#2):
+  \texttt{build}, \texttt{sast-scan} and \texttt{sca-scan} run in parallel;
+  only \texttt{sca-scan} fails.}
+
+\subsection{What each job does}
+
+\begin{itemize}
+  \item \texttt{build} -- unchanged from Phase~1.
+  \item \texttt{sast-scan} -- checks out the code, installs Semgrep with
+        \texttt{pip} and runs \texttt{semgrep scan --config auto}. With
+        \texttt{auto}, Semgrep detects the languages in the repository
+        (TypeScript, JavaScript, YAML, Dockerfile, \ldots) and downloads
+        matching rules from the Semgrep Registry. It reports insecure
+        patterns in our own code, with the file and line.
+        In run 49106016605, Semgrep 1.189.0 ran 392 rules on 1\,117 files
+        tracked by Git and reported \textbf{58 findings}. Examples:
+        \texttt{express-sequelize-injection} in \texttt{routes/login.ts} and
+        \texttt{routes/search.ts} (the SQL injection we ranked first in
+        Exercise~1), \texttt{hardcoded-jwt-secret} in
+        \texttt{lib/insecurity.ts}, and \texttt{eval-detected} in
+        \texttt{routes/captcha.ts} and \texttt{routes/userProfile.ts}.
+        Although Semgrep labels the 58 findings as ``blocking'', the job is
+        green: \texttt{semgrep scan} exits with code~0 when it finds issues
+        unless it is run with \texttt{--error}, so in this phase it only
+        reports.
+  \item \texttt{sca-scan} -- checks out the code and runs the OWASP
+        Dependency-Check action on the whole repository
+        (\texttt{path: "."}). It identifies the third-party components
+        (npm packages from the lockfiles) and matches them against
+        vulnerability databases such as the NVD, writing an HTML report to
+        \texttt{reports/}. \texttt{--disableYarnAudit} turns off the Yarn
+        audit analyser, which needs Yarn and a \texttt{yarn.lock} that this
+        npm project does not have. We also upload \texttt{reports/} as the
+        artifact \texttt{sca-report} so that the report can be read after
+        the run (an addition to the handout).
+\end{itemize}
+
+The Dependency-Check report of run 49106016605 (Dependency-Check 13.0.0)
+gives the scale of the problem. The action runs the CLI with
+\texttt{--noupdate} and uses the vulnerability data bundled in its image,
+last refreshed from the NVD on 13~Dec~2026 at 03:05\,UTC.
+
+\begin{table}[H]
+  \centering
+  \caption{Dependency-Check results (artifact \texttt{sca-report}, run 49106016605).}
+  \begin{tabularx}{\linewidth}{L{6cm}Y}
+    \toprule
+    \textbf{Metric} & \textbf{Value} \\
+    \midrule
+    Dependencies scanned & 54 \\
+    Vulnerable dependencies & 41 \\
+    Vulnerabilities found & 122 (0 suppressed) \\
+    Highest severity per vulnerable dependency &
+      7 CRITICAL, 21 HIGH, 9 MEDIUM, 3 MODERATE, 1 LOW \\
+    Examples of CRITICAL &
+      \texttt{jsonwebtoken} 0.4.0, \texttt{lodash} 2.4.2,
+      \texttt{crypto-js} 3.3.0, \texttt{marsdb} 0.6.11 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+Many of these old versions are in Juice Shop on purpose, as challenges. Two
+warnings in the log limit the analysis: \texttt{node\_modules} does not exist
+on the runner, so only the lockfiles are analysed, and the Sonatype OSS Index
+analyser is disabled because it now requires credentials.
+
+There is no \texttt{needs} between the three jobs, so GitHub starts them at
+the same time on three separate runners.
+
+\subsection{How \texttt{uses} is resolved}
+
+A \texttt{uses} value of the form \texttt{owner/repo@ref} points to a
+repository on GitHub. When the job starts, the runner downloads that
+repository at \texttt{ref}, which can be a tag, a branch or a commit SHA,
+and reads its \texttt{action.yml}. That file says how the action runs:
+JavaScript on Node, a Docker container, or a composite of other steps. An
+action can also live in a subfolder (\texttt{owner/repo/path@ref}), in the
+same repository (\texttt{./path}) or be a Docker image
+(\texttt{docker://image:tag}). The \texttt{with} keys become the action's
+inputs. Two examples from our workflow:
+
+\begin{itemize}
+  \item \texttt{actions/checkout@v4} -- repository
+        \texttt{github.com/actions/checkout}, tag \texttt{v4}. It is a
+        JavaScript action that clones our repository into the runner's
+        workspace at the commit that triggered the run. \texttt{v4} is a
+        \emph{major} tag that the maintainers move to each new
+        \texttt{v4.x.y} release.
+  \item \nolinkurl{dependency-check/Dependency-Check_Action@main} -- repository
+        \nolinkurl{github.com/dependency-check/Dependency-Check_Action}, branch
+        \texttt{main}. It is a Docker container action: it runs the
+        Dependency-Check CLI on the checked-out code, and the
+        \texttt{project}, \texttt{path}, \texttt{format}, \texttt{out} and
+        \texttt{args} inputs become CLI options.
+\end{itemize}
+
+\subsection{Why \texttt{@main} is weaker than a pinned version}
+
+A branch is a moving pointer: \texttt{@main} runs whatever the last commit on
+that branch is at the moment the job starts.
+
+\begin{itemize}
+  \item \textbf{Reproducibility} -- two runs of the same commit of our code
+        can use different action code, so a run can break, or start passing,
+        without any change on our side.
+  \item \textbf{Supply chain} -- every new commit to the action's branch is
+        executed in our pipeline without review, with access to our source
+        code and the job's \texttt{GITHUB\_TOKEN}. A compromised maintainer
+        account is enough to run code in every pipeline that uses
+        \texttt{@main}.
+\end{itemize}
+
+A version tag (\texttt{@v4}, \texttt{@1.1.0}) is better because it changes
+only on releases, but a tag can also be moved. In March~2026 an attacker
+force-pushed 76 of the 77 version tags of \texttt{aquasecurity/trivy-action}
+to malicious commits that stole CI secrets
+(GHSA-69fq-xp46-6x23). The only immutable reference is a full commit SHA,
+which is why we pin Trivy by SHA in Phase~3. For Dependency-Check the
+trade-off is visible: its last tagged release (\texttt{1.1.0}) dates from
+2021, so the handout uses \texttt{@main} to get a current version. The
+safer option would be to pin the current \texttt{main} commit by SHA and
+update it on purpose. The run log even records which commit \texttt{@main}
+meant this time (\texttt{Download action repository
+'dependency-check/Dependency-Check\_Action@main' (SHA:1e54355a\ldots)}), and
+our own SAST scan flags the same weakness: Semgrep's rule
+\texttt{github-actions-mutable-action-tag} reports a finding in
+\texttt{ci.yml}.
+
+\subsection{The archive extraction error (path traversal)}
+
+The \texttt{sca-scan} log of run 49106016605 shows three archives that
+Dependency-Check could not open (lines shortened):
+
+\begin{Verbatim}[fontsize=\footnotesize]
+[INFO] Analysis Started
+[ERROR] Exception extracting archive 'passwordProtected.zip'.
+[ERROR] Exception extracting archive 'arbitraryFileWrite.zip'.
+[WARN] An error occurred while analyzing '/github/workspace/test/files/
+  arbitraryFileWrite.zip' (Archive Analyzer): Archive contains a file
+  (../../ftp/legal.md) that would be extracted outside of the target
+  directory.
+[ERROR] Exception extracting archive 'videoExploit.zip'.
+...
+[INFO] Analysis Complete (8 seconds)
+[INFO] Writing HTML report to: /github/workspace/reports/dependency-check-report.html
+[ERROR] java.util.zip.ZipException: encrypted ZIP entry not supported
+[ERROR] Archive contains a file (../../ftp/legal.md) that would be
+  extracted outside of the target directory.
+[ERROR] Archive contains a file (../../frontend/dist/frontend/assets/
+  public/videos/owasp_promo.vtt) that would be extracted outside of the
+  target directory.
+\end{Verbatim}
+
+\paragraph{Why it occurs.}
+Dependency-Check opens every archive it finds in the scanned path
+(\texttt{.zip}, \texttt{.jar}, \ldots) to analyse the files inside it.
+Before writing an entry to its temporary folder, it checks that the
+resolved destination stays inside that folder. The entry
+\texttt{../../ftp/legal.md} goes two levels up, so the destination is outside
+the folder: Dependency-Check refuses to extract it and logs the error.
+
+\paragraph{Source of the threat.}
+The archive is \texttt{test/files/arbitraryFileWrite.zip}, part of Juice
+Shop's test files for the \emph{Arbitrary File Write} challenge. Listing it
+without extracting shows a single entry whose name is a relative path:
+
+\begin{Verbatim}
+$ python -c "import zipfile; print([i.filename for i in
+    zipfile.ZipFile('test/files/arbitraryFileWrite.zip').infolist()])"
+['../../ftp/legal.md']
+\end{Verbatim}
+
+\texttt{test/files/videoExploit.zip} uses the same trick
+(\nolinkurl{../../frontend/dist/frontend/assets/public/videos/owasp_promo.vtt})
+and is refused in the same way, as the log shows. The third error,
+\texttt{passwordProtected.zip}, is different: it is an encrypted archive that
+Dependency-Check cannot read, not a traversal.
+
+The archive is aimed at the complaint upload in
+\texttt{routes/fileUpload.ts}:
+
+\begin{Verbatim}[numbers=left,firstnumber=27,fontsize=\footnotesize]
+async function extractZipBuffer (buffer: Buffer) {
+  const directory = await unzipper.Open.buffer(buffer)
+  for (const entry of directory.files) {
+    const fileName = entry.path
+    const absolutePath = path.resolve('uploads/complaints/' + fileName)
+    challengeUtils.solveIf(challenges.fileWriteChallenge, () => { ... })
+    if (absolutePath.includes(path.resolve('.'))) {
+      await pipeline(entry.stream(), fs.createWriteStream('uploads/complaints/' + fileName))
+\end{Verbatim}
+
+The entry name is concatenated to the upload folder. The only check
+(line~33) is that the result stays somewhere inside the application folder,
+not inside \texttt{uploads/complaints/}. \texttt{uploads/complaints/../../ftp/legal.md}
+resolves to \texttt{ftp/legal.md}, so the upload overwrites the shop's legal
+document. That is the challenge: line~32 (shortened above) marks it solved
+when \texttt{absolutePath} equals \texttt{ftp/legal.md}.
+
+\paragraph{Why it is dangerous.}
+This is a path traversal (OWASP; CWE-22), known for archives as \emph{Zip
+Slip}: a crafted file name with \texttt{../} sequences makes the
+application write outside the directory it intended. An attacker who can
+upload an archive can overwrite any file the process can write: static
+content (defacement, as with \texttt{legal.md}), configuration, or code that
+is loaded later, which can lead to remote code execution. The fix is to
+resolve each entry and reject it unless it stays under the intended
+directory, which is exactly the check Dependency-Check applies and Juice
+Shop leaves out on purpose.
+
+\paragraph{Why the other jobs still finish.}
+Inside \texttt{sca-scan}, the refused archives do not stop the analysis:
+Dependency-Check skips them, finishes the scan (``Analysis Complete'') and
+writes the HTML report. Only at the end does it print the errors it collected
+and exit with a non-zero code, so the step \emph{Run OWASP Dependency-Check}
+and the job \texttt{sca-scan} are marked as failed (after about 35\,s). Our
+upload step has \texttt{if: always()}, so the report is still saved.
+
+The failure does not reach the other jobs because nothing connects them.
+\texttt{build}, \texttt{sast-scan} and \texttt{sca-scan} have no
+\texttt{needs}, so GitHub starts all three at the same time on separate
+runners, and a failed job only stops the jobs that declare \texttt{needs} on
+it. Without \texttt{needs}, the default \texttt{fail-fast} behaviour applies
+only to the jobs of a \texttt{matrix}, which this workflow does not use. In
+run 49106016605, \texttt{sca-scan} failed at 11:51:29, but \texttt{sast-scan}
+ran until 11:51:53 and \texttt{build} until 11:53:32, and both succeeded.
+The run as a whole is marked as failed because one of its jobs failed.
+
+% ---------------------------------------------------------------------
+\section{Phase 3 -- Container image security scanning}
+
+\subsection{Run evidence}
+
+\begin{table}[H]
+  \centering
+  \caption{Phase 3 run (commit \texttt{932ed34} -- \texttt{feat: Add container scanning job}).}
+  \begin{tabularx}{\linewidth}{L{3.4cm}Y}
+    \toprule
+    \textbf{Field} & \textbf{Value} \\
+    \midrule
+    Run ID & 49106587975 (\texttt{push} to \texttt{main}) \\
+    Conclusion & failure (caused only by \texttt{sca-scan}, as in Phase~2) \\
+    Job \texttt{build} & success, 3\,min\,23\,s (11:57:16--12:00:39\,UTC) \\
+    Job \texttt{container-scan} & success, 45\,s (12:00:41--12:01:26\,UTC) \\
+    Job \texttt{sast-scan} & success, 55\,s (11:57:16--11:58:11\,UTC) \\
+    Job \texttt{sca-scan} & failure, 33\,s (11:57:16--11:57:49\,UTC) \\
+    Artifacts & \texttt{juice-shop-image} (120\,638\,740 bytes),
+                \texttt{sca-report} (212\,993 bytes) \\
+    URL & \url{https://github.com/atlasjx/les-tp4/actions/runs/49106587975} \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\texttt{container-scan} started at 12:00:41, two seconds after
+\texttt{build} finished, while \texttt{sast-scan} and \texttt{sca-scan}
+started together with \texttt{build}: \texttt{needs} creates exactly this
+order.
+
+\evidence[0.8]{p3-run.png}{Phase 3 run 49106587975 (CI Pipeline \#3):
+  \texttt{container-scan} starts only after \texttt{build} (the edge is the
+  \texttt{needs}); the two scans run in parallel.}
+
+\subsection{What each job does}
+
+\begin{itemize}
+  \item \texttt{build} -- builds the image as before, but now exports it to
+        the file \nolinkurl{/tmp/juice-shop-image.tar}
+        (\texttt{outputs: type=docker,\allowbreak dest=\ldots}) and uploads
+        that file as
+        the artifact \texttt{juice-shop-image}.
+  \item \texttt{sast-scan} and \texttt{sca-scan} -- unchanged.
+  \item \texttt{container-scan} -- declares \texttt{needs: build}, downloads
+        the artifact to \texttt{/tmp} and runs Trivy on the image tarball
+        (\texttt{input}), listing only \texttt{CRITICAL} and \texttt{HIGH}
+        findings in a table. The action is pinned to the commit SHA of
+        release \texttt{v0.36.0} (see the previous section).
+\end{itemize}
+
+\subsection{How the image gets from \texttt{build} to \texttt{container-scan}}
+
+Each job runs on a different virtual machine, so the image built in
+\texttt{build} does not exist on the runner of \texttt{container-scan}. The
+image is saved as a tar archive, uploaded to the run's artifact storage with
+\texttt{actions/upload-artifact}, and downloaded on the second runner with
+\texttt{actions/download-artifact}. \texttt{needs: build} guarantees the
+order: \texttt{container-scan} waits until \texttt{build} has succeeded, so
+the artifact exists when it starts. In run 49106587975 the artifact
+\texttt{juice-shop-image} was 120\,638\,740 bytes (about 115\,MiB), and the
+download step checked its SHA-256 digest before the scan.
+
+\subsection{Final output of the workflow}
+
+The workflow produces three kinds of output:
+
+\begin{enumerate}
+  \item \textbf{A run marked as failed.} Three jobs succeed
+        (\texttt{build}, \texttt{sast-scan}, \texttt{container-scan}) and
+        \texttt{sca-scan} fails for the archive errors explained in
+        Phase~2. A single failed job is enough to mark the whole run as
+        failed.
+  \item \textbf{Two artifacts}: the image tarball \texttt{juice-shop-image}
+        and the Dependency-Check report \texttt{sca-report}.
+  \item \textbf{Scan reports in the job logs}: Semgrep's findings, and the
+        Trivy table in \texttt{container-scan}, summarised below.
+\end{enumerate}
+
+Trivy v0.70.0 (installed by the pinned action) downloaded its vulnerability
+database, detected a Debian~13.8 base (the distroless runtime, with 14 OS
+packages) and the npm packages of the application. Its secret scanner, on by
+default, also inspected the files in the image. The totals in the log are:
+
+\begin{Verbatim}[fontsize=\footnotesize]
+[debian] Detecting vulnerabilities...  os_version="13" pkg_num=14
+...
+Node.js (node-pkg)
+==================
+Total: 61 (HIGH: 51, CRITICAL: 10)
+...
+/juice-shop/build/lib/insecurity.js (secrets)
+Total: 1 (HIGH: 1, CRITICAL: 0)
+HIGH: AsymmetricPrivateKey (private-key)
+...
+/juice-shop/lib/insecurity.ts (secrets)
+Total: 1 (HIGH: 1, CRITICAL: 0)
+HIGH: AsymmetricPrivateKey (private-key)
+\end{Verbatim}
+
+\begin{table}[H]
+  \centering
+  \caption{Trivy findings for \texttt{juice-shop-image:latest} (run 49106587975).}
+  \begin{tabularx}{\linewidth}{YC{2.2cm}C{2.2cm}}
+    \toprule
+    \textbf{Target} & \textbf{CRITICAL} & \textbf{HIGH} \\
+    \midrule
+    Base image OS (Debian 13.8, distroless) & 0 & 0 \\
+    npm packages in the image & 10 & 51 \\
+    Secrets (private key in \texttt{lib/insecurity.ts} and its compiled
+      \texttt{build/lib/insecurity.js}) & 0 & 2 \\
+    \midrule
+    \textbf{Total} & \textbf{10} & \textbf{53} \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+The CRITICAL findings are all in npm packages, for example
+\texttt{crypto-js} 3.3.0 (CVE-2023-46233), \texttt{jsonwebtoken} 0.1.0 and
+0.4.0 (CVE-2015-9235), \texttt{lodash} 2.4.2 (CVE-2019-10744) and
+\texttt{marsdb} 0.6.11 (GHSA-5mrr-rgp6-x4gr). These overlap with the
+Dependency-Check results: both tools find the same outdated libraries, one in
+the lockfiles and the other in the built image. The distroless base adds no
+HIGH or CRITICAL finding, so the risk comes from the application layer. The
+private key embedded in \texttt{lib/insecurity.ts} is the kind of secret our
+Gitleaks hook from Exercise~1 is meant to stop.
+
+\texttt{exit-code} sets the exit status Trivy returns when it finds
+vulnerabilities of the listed severities. With \texttt{'0'} it always returns
+success, so the job is green whatever it finds: the scan is \emph{report
+only}. That is why \texttt{container-scan} succeeded in run 49106587975 even
+with 10 CRITICAL and 53 HIGH findings. With \texttt{'1'} the same findings
+would fail the job, turning the scan into a security gate (Exercise~3).
+
+% ---------------------------------------------------------------------
+\clearpage
+\section*{References}
+\addcontentsline{toc}{section}{References}
+
+\begin{itemize}
+  \item GitHub Actions documentation: workflow syntax.
+        \url{https://docs.github.com/en/actions/writing-workflows/workflow-syntax-for-github-actions}
+  \item Semgrep. \url{https://semgrep.dev/docs/}
+  \item OWASP Dependency-Check.
+        \url{https://owasp.org/www-project-dependency-check/}
+  \item Trivy. \url{https://trivy.dev/}
+  \item OWASP. Path Traversal.
+        \url{https://owasp.org/www-community/attacks/Path_Traversal}
+  \item Snyk. Zip Slip vulnerability. \url{https://security.snyk.io/research/zip-slip-vulnerability}
+  \item GitHub Security Advisory GHSA-69fq-xp46-6x23 (trivy-action tag
+        compromise).
+        \url{https://github.com/aquasecurity/trivy/security/advisories/GHSA-69fq-xp46-6x23}
+\end{itemize}
+
+% ---------------------------------------------------------------------
+\appendix
+\section{Final \texttt{ci.yml}}
+\label{app:ciyml}
+
+\VerbatimInput[numbers=left,fontsize=\scriptsize]{../../.github/workflows/ci.yml}
+
+\end{document}
