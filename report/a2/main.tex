@@ -497,6 +497,12 @@ order.
         release \texttt{v0.36.0} (see the previous section).
 \end{itemize}
 
+Two small settings go beyond the handout's YAML:
+\texttt{retention-days: 1} on the image artifact, because a 115\,MiB tarball
+only has to live until \texttt{container-scan} has read it, and
+\texttt{timeout: '15m'} on Trivy, as a margin for scanning a large image
+(the scan itself took 45\,s).
+
 \subsection{How the image gets from \texttt{build} to \texttt{container-scan}}
 
 Each job runs on a different virtual machine, so the image built in
