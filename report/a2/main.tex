@@ -97,7 +97,9 @@ pipeline for OWASP Juice Shop that builds the container image and runs SAST
 The repository is
 \href{https://github.com/atlasjx/les-tp4}{\texttt{atlasjx/les-tp4}} and the
 workflow is \texttt{.github/workflows/ci.yml} (full listing in
-Appendix~\ref{app:ciyml}).
+Appendix~\ref{app:ciyml}). The repository is private to the group, so the
+evidence for every answer (run IDs, job timings, log excerpts and
+screenshots) is reproduced in this report; access can be granted on request.
 
 Two points differ from the handout:
 \begin{itemize}
@@ -181,9 +183,10 @@ Two points differ from the handout:
 \subsection{Why the handout names \texttt{master}, and \texttt{main} in our case}
 \label{sec:branch}
 
-A \texttt{branches} filter is an exact match on the branch that receives the
-push. Upstream Juice Shop's default branch is \texttt{master}, so the handout
-filters on \texttt{master}. If the filter names a branch that does not exist
+A \texttt{branches} filter compares the name of the branch that receives the
+push with the listed names (glob patterns such as \texttt{release/*} are
+also allowed). Upstream Juice Shop's default branch is \texttt{master}, so
+the handout filters on \texttt{master}. If the filter names a branch that does not exist
 in the repository, no push ever matches it: the workflow would stay silent on
 every commit and only run for pull requests or manual starts, which looks like
 a pipeline that ``works'' but never checks anything.
@@ -256,6 +259,39 @@ run in parallel.
         the run (an addition to the handout).
 \end{itemize}
 
+The end of the \texttt{sast-scan} log:
+
+\begin{Verbatim}[fontsize=\footnotesize]
+Scan Summary
+  Scan completed successfully.
+ * Findings: 58 (58 blocking)
+ * Rules run: 392
+ * Targets scanned: 1117
+ * Scan skipped: Files larger than 1.0 MB: 1
+                 Files matching .semgrepignore patterns: 163
+Ran 392 rules on 1117 files: 58 findings.
+\end{Verbatim}
+
+Not all 58 findings carry the same weight. They are spread over 31 files,
+which fall into three groups:
+\begin{itemize}
+  \item \textbf{Real issues in code that runs} (17 files in \texttt{routes/},
+        \texttt{lib/}, \texttt{views/} and \texttt{server.ts}): the SQL
+        injection, the hard-coded JWT secret, \texttt{eval}, open redirect
+        and \texttt{res.sendFile} on user input. Juice Shop contains them on
+        purpose, but in a real project they are the ones to fix first.
+  \item \textbf{Noise} (12 files): challenge snippets under
+        \texttt{data/static/codefixes/}, which the application shows to the
+        player but never executes (8 files, including three Terraform files
+        that trigger AWS rules for infrastructure that is not deployed), JWTs
+        used as fixtures in two frontend unit tests, and two other data or
+        helper files.
+  \item \textbf{Pipeline configuration} (2 files): the tag-pinning rule on
+        \texttt{ci.yml} and \texttt{hello-world.yml}, discussed below.
+\end{itemize}
+This triage is what a team would do before turning SAST into a gate: a
+blocking Semgrep job on these 58 findings would fail on code that never runs.
+
 The Dependency-Check report of run 49106016605 (Dependency-Check 13.0.0)
 gives the scale of the problem. The action runs the CLI with
 \texttt{--noupdate} and uses the vulnerability data bundled in its image,
@@ -283,7 +319,9 @@ last refreshed from the NVD on 13~Dec~2026 at 03:05\,UTC.
 Many of these old versions are in Juice Shop on purpose, as challenges. Two
 warnings in the log limit the analysis: \texttt{node\_modules} does not exist
 on the runner, so only the lockfiles are analysed, and the Sonatype OSS Index
-analyser is disabled because it now requires credentials.
+analyser is disabled because it now requires credentials. The
+\texttt{sca-report} artifact expires seven days after the run, so a copy of
+the HTML report is delivered together with this PDF.
 
 There is no \texttt{needs} between the three jobs, so GitHub starts them at
 the same time on three separate runners.
@@ -335,8 +373,10 @@ A version tag (\texttt{@v4}, \texttt{@1.1.0}) is better because it changes
 only on releases, but a tag can also be moved. In March~2026 an attacker
 force-pushed 76 of the 77 version tags of \texttt{aquasecurity/trivy-action}
 to malicious commits that stole CI secrets
-(GHSA-69fq-xp46-6x23). The only immutable reference is a full commit SHA,
-which is why we pin Trivy by SHA in Phase~3. For Dependency-Check the
+(GHSA-69fq-xp46-6x23). The only tag that survived, \texttt{v0.35.0}, was
+protected by GitHub's immutable releases, a setting that the action's
+publisher has to turn on. From the consumer side, the reference that cannot
+change is a full commit SHA, which is why we pin Trivy by SHA in Phase~3. For Dependency-Check the
 trade-off is visible: its last tagged release (\texttt{1.1.0}) dates from
 2021, so the handout uses \texttt{@main} to get a current version. The
 safer option would be to pin the current \texttt{main} commit by SHA and
@@ -344,8 +384,13 @@ update it on purpose. The run log even records which commit \texttt{@main}
 meant this time (\texttt{Download action repository
 'dependency-check/Dependency-Check\_Action@main' (SHA:1e54355a\ldots)}), and
 our own SAST scan flags the same weakness: Semgrep's rule
-\texttt{github-actions-mutable-action-tag} reports a finding in
-\texttt{ci.yml}.
+\texttt{github-actions-mutable-action-tag} marks seven \texttt{uses} lines in
+\texttt{ci.yml} (every action referenced by a tag or a branch, including
+\texttt{actions/checkout@v4}) and the actions in \texttt{hello-world.yml}.
+We kept the handout's tags for the other actions, which come from GitHub and
+Docker, and pinned by SHA only Trivy, the one action with a known tag
+compromise. Pinning every action by SHA is the consistent fix, planned for
+Exercise~3.
 
 \subsection{The archive extraction error (path traversal)}
 
@@ -421,10 +466,13 @@ when \texttt{absolutePath} equals \texttt{ftp/legal.md}.
 \paragraph{Why it is dangerous.}
 This is a path traversal (OWASP; CWE-22), known for archives as \emph{Zip
 Slip}: a crafted file name with \texttt{../} sequences makes the
-application write outside the directory it intended. An attacker who can
-upload an archive can overwrite any file the process can write: static
-content (defacement, as with \texttt{legal.md}), configuration, or code that
-is loaded later, which can lead to remote code execution. The fix is to
+application write outside the directory it intended. Without any check, an
+attacker who uploads an archive can overwrite any file the process can
+write. In Juice Shop, the check on line~33 keeps writes inside the
+application folder, but that still includes static content (defacement, as
+with \texttt{legal.md}), configuration, and the compiled code in
+\texttt{build/} that is loaded later, which can lead to remote code
+execution. The fix is to
 resolve each entry and reject it unless it stays under the intended
 directory, which is exactly the check Dependency-Check applies and Juice
 Shop leaves out on purpose.
@@ -432,10 +480,12 @@ Shop leaves out on purpose.
 \paragraph{Why the other jobs still finish.}
 Inside \texttt{sca-scan}, the refused archives do not stop the analysis:
 Dependency-Check skips them, finishes the scan (``Analysis Complete'') and
-writes the HTML report. Only at the end does it print the errors it collected
-and exit with a non-zero code, so the step \emph{Run OWASP Dependency-Check}
-and the job \texttt{sca-scan} are marked as failed (after about 35\,s). Our
-upload step has \texttt{if: always()}, so the report is still saved.
+writes the HTML report. Only at the end does it print the errors it
+collected, and the step ends with an error: the job's step list records
+\emph{Run OWASP Dependency-Check: failure} and \emph{Upload Dependency-Check
+report: success}, so \texttt{sca-scan} is marked as failed after about
+35\,s. Our upload step has \texttt{if: always()}, so the report is still
+saved.
 
 The failure does not reach the other jobs because nothing connects them.
 \texttt{build}, \texttt{sast-scan} and \texttt{sca-scan} have no
@@ -498,10 +548,10 @@ order.
 \end{itemize}
 
 Two small settings go beyond the handout's YAML:
-\texttt{retention-days: 1} on the image artifact, because a 115\,MiB tarball
-only has to live until \texttt{container-scan} has read it, and
+\texttt{retention-days: 1} on the image artifact (about 115\,MiB), which only
+has to live until \texttt{container-scan} has read it, and
 \texttt{timeout: '15m'} on Trivy, as a margin for scanning a large image
-(the scan itself took 45\,s).
+(the Trivy step itself took 31\,s, 12:00:48--12:01:19\,UTC).
 
 \subsection{How the image gets from \texttt{build} to \texttt{container-scan}}
 
@@ -513,7 +563,9 @@ image is saved as a tar archive, uploaded to the run's artifact storage with
 order: \texttt{container-scan} waits until \texttt{build} has succeeded, so
 the artifact exists when it starts. In run 49106587975 the artifact
 \texttt{juice-shop-image} was 120\,638\,740 bytes (about 115\,MiB), and the
-download step checked its SHA-256 digest before the scan.
+download step checked its SHA-256 digest before the scan. Because of
+\texttt{retention-days: 1} the artifact no longer exists; its size and
+digest remain in the log of the download step.
 
 \subsection{Final output of the workflow}
 
@@ -583,7 +635,7 @@ Gitleaks hook from Exercise~1 is meant to stop.
 vulnerabilities of the listed severities. With \texttt{'0'} it always returns
 success, so the job is green whatever it finds: the scan is \emph{report
 only}. That is why \texttt{container-scan} succeeded in run 49106587975 even
-with 10 CRITICAL and 53 HIGH findings. With \texttt{'1'} the same findings
+with 61 vulnerabilities (10 CRITICAL, 51 HIGH) and 2 HIGH secret findings. With \texttt{'1'} the same findings
 would fail the job, turning the scan into a security gate (Exercise~3).
 
 % ---------------------------------------------------------------------
