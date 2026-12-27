@@ -67,8 +67,8 @@ jobs:
       - name: Run Semgrep SAST scan
         run: |
           pip install semgrep
-          semgrep scan --config auto --sarif \
-            --output semgrep.sarif || true
+          semgrep scan --config auto --severity ERROR \
+            --error --sarif --output semgrep.sarif
 
       - name: Upload SARIF to Security tab
         if: always()
@@ -97,3 +97,17 @@ jobs:
           name: sca-report
           path: reports/dependency-check-report.html
           if-no-files-found: warn
+
+  secret-scan:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Run Gitleaks
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
