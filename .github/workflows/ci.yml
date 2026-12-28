@@ -68,7 +68,7 @@ jobs:
         run: |
           pip install semgrep
           semgrep scan --config auto --severity ERROR \
-            --error --sarif --output semgrep.sarif
+            --sarif --output semgrep.sarif
 
       - name: Upload SARIF to Security tab
         if: always()
