@@ -68,7 +68,7 @@ jobs:
         run: |
           pip install semgrep
           semgrep scan --config auto --severity ERROR \
-            --sarif --output semgrep.sarif
+            --error --sarif --output semgrep.sarif
 
       - name: Upload SARIF to Security tab
         if: always()
@@ -88,7 +88,9 @@ jobs:
           path: "."
           format: "HTML"
           out: "reports"
-          args: "--disableYarnAudit"
+          # The ZIP fixtures in test/files contain ../ entries and an encrypted
+          # archive on purpose; Dependency-Check refuses them and fails the job.
+          args: "--disableYarnAudit --exclude **/test/files/*.zip"
 
       - name: Upload SCA report
         if: always()
