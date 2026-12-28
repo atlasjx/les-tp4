@@ -1,0 +1,747 @@
+\documentclass[11pt,a4paper]{article}
+
+% ---------------------------------------------------------------------
+% Packages
+% ---------------------------------------------------------------------
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[english]{babel}
+\usepackage{helvet}
+\renewcommand{\familydefault}{\sfdefault}
+% Latin Modern typewriter: no ligature, so "--option" keeps both dashes.
+\renewcommand{\ttdefault}{lmtt}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage[labelsep=colon,font=small,labelfont=bf]{caption}
+\usepackage{titlesec}
+\usepackage{tocloft}
+\usepackage{xcolor}
+\usepackage{fancyvrb}
+\usepackage[hidelinks]{hyperref}
+
+% ---------------------------------------------------------------------
+% Layout
+% ---------------------------------------------------------------------
+\setlength{\parskip}{0.6em}
+\setlength{\parindent}{0pt}
+\setlength{\emergencystretch}{3em}
+\renewcommand{\arraystretch}{1.3}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\newcolumntype{C}[1]{>{\centering\arraybackslash}p{#1}}
+
+\titleformat{\section}{\Large\bfseries}{\thesection.}{0.5em}{}
+\titleformat{\subsection}{\large\bfseries}{\thesubsection.}{0.5em}{}
+
+\setlist[itemize]{topsep=2pt,itemsep=3pt}
+\setcounter{tocdepth}{2}
+\renewcommand{\cftsecleader}{\hfill}
+\renewcommand{\cftsecaftersnum}{}
+
+\fvset{fontsize=\small,frame=single,framesep=2mm}
+
+% Let long URLs and paths break at more characters.
+\def\UrlBreaks{\do\/\do-\do.\do_\do@}
+
+% Optional screenshot: shown only if the file exists in figures/.
+\newcommand{\evidence}[3][0.95]{%
+  \IfFileExists{figures/#2}{%
+    \begin{figure}[H]
+      \centering
+      \includegraphics[width=#1\linewidth]{figures/#2}
+      \caption{#3}
+    \end{figure}}{}}
+
+\begin{document}
+
+% ---------------------------------------------------------------------
+% Cover page
+% ---------------------------------------------------------------------
+\begin{titlepage}
+  \centering
+  \includegraphics[width=0.62\textwidth]{figures/uc-logo.png}\par
+  \vspace{3cm}
+  {\fontsize{26}{32}\selectfont\bfseries Software Engineering Laboratory\par}
+  \vspace{0.6cm}
+  {\large 2026/2027 \textbullet\ 1st Semester\par}
+  \vspace{2.8cm}
+  {\fontsize{22}{28}\selectfont\bfseries Deliverable 4 -- DevSecOps Pipeline\par}
+  \vspace{0.5cm}
+  {\large Exercise 3 -- Security Gates\par}
+  \vspace{2.2cm}
+  {\bfseries Elements of the group:\par}
+  \vspace{0.3cm}
+  André Rodrigues \textbullet\ 2025138984 \textbullet\ \href{mailto:uc2025138984@student.uc.pt}{uc2025138984@student.uc.pt}\par
+  Diogo Fatia \textbullet\ 2025183847 \textbullet\ \href{mailto:uc2025183847@student.uc.pt}{uc2025183847@student.uc.pt}\par
+  Simão Carvalho \textbullet\ 2021223055 \textbullet\ \href{mailto:uc2021223055@student.uc.pt}{uc2021223055@student.uc.pt}\par
+  \vfill
+  Coimbra, December 2026\par
+\end{titlepage}
+
+\tableofcontents
+\clearpage
+
+% ---------------------------------------------------------------------
+\section*{Introduction}
+\addcontentsline{toc}{section}{Introduction}
+
+This report documents Exercise~3 of Deliverable~4: the scan jobs of the
+GitHub Actions pipeline built in Exercise~2 are turned into security gates,
+server-side secret scanning is added, and the gates are tied back to the
+threats of Exercise~1. The repository is
+\href{https://github.com/atlasjx/les-tp4}{\texttt{atlasjx/les-tp4}} (private
+to the group) and the workflow is \texttt{.github/workflows/ci.yml} (final
+listing in Appendix~\ref{app:ciyml}). Two push runs are the evidence for
+this exercise:
+
+\begin{table}[H]
+  \centering
+  \caption{Runs of the CI Pipeline used as evidence (27~Dec~2026, \texttt{push} to \texttt{main}).}
+  \begin{tabularx}{\linewidth}{L{2.6cm}YY}
+    \toprule
+     & \textbf{Phase 1} & \textbf{Phase 2} \\
+    \midrule
+    Commit & \texttt{a1b84b4} -- \texttt{feat: Implement security gates}
+           & \texttt{0bdf419} -- \texttt{feat: Tune Gates and Close Loop} \\
+    Run & \#7, ID 52141918397 & \#8, ID 52144622995 \\
+    Conclusion & failure & failure \\
+    \texttt{build} & success (17:02:49--17:06:04) & success (17:24:18--17:27:38) \\
+    \texttt{container-scan} & \textbf{failure} -- Trivy gate (17:06:11--17:07:01)
+                            & \textbf{failure} -- Trivy gate (17:27:46--17:28:31) \\
+    \texttt{sast-scan} & failure -- SARIF upload only (17:02:49--17:04:25)
+                       & \textbf{failure} -- Semgrep gate and SARIF upload (17:24:18--17:25:29) \\
+    \texttt{sca-scan} & failure -- archive errors (17:02:49--17:03:25)
+                      & failure -- archive errors (17:24:17--17:24:55) \\
+    \texttt{secret-scan} & -- & success, no leaks in the pushed commit (17:24:18--17:24:34) \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+Run URLs: \url{https://github.com/atlasjx/les-tp4/actions/runs/52141918397}
+and \url{https://github.com/atlasjx/les-tp4/actions/runs/52144622995}.
+A third run of the same commit, started manually
+(\#9, ID 52203082590, \texttt{workflow\_dispatch}, 28~Dec~2026), was used to
+scan the full Git history with Gitleaks (Section~\ref{sec:gitleaks}); its other
+four jobs gave the same results as run~\#8.
+Because the repository is private, the evidence (job results, log excerpts,
+artifacts) is reproduced in the report; the \texttt{sca-report} HTML and the
+Gitleaks SARIF are delivered together with this PDF.
+
+\evidence[0.85]{run7.png}{Run \#7 (52141918397): \texttt{build} succeeds, the three scan jobs fail.}
+\evidence[0.85]{run8.png}{Run \#8 (52144622995): \texttt{secret-scan} added; it is the only scan job that passes.}
+\evidence[0.85]{run9.png}{Run \#9 (52203082590, manual): with the full history, \texttt{secret-scan} fails too.}
+
+% ---------------------------------------------------------------------
+\section{Phase 1 -- Implementing security gates}
+
+The three scan jobs were updated exactly as in the handout, with one
+deviation kept from Exercise~2: Trivy is still pinned to the commit SHA of
+\texttt{aquasecurity/trivy-action} v0.36.0 instead of the tag
+\texttt{@0.28.0}, because the version tags of that action were rewritten to
+malicious code in March~2026 (GHSA-69fq-xp46-6x23). The pinned action
+installs Trivy v0.70.0. The image tarball is still written to
+\nolinkurl{/tmp/juice-shop-image.tar} by \texttt{build} and downloaded to the
+same path by \texttt{container-scan}.
+
+\subsection{Container security (Trivy)}
+
+With \texttt{severity: CRITICAL}, \texttt{ignore-unfixed: true} and
+\texttt{exit-code: '1'}, Trivy scanned the Debian~13.8 (distroless) base and
+the npm packages in the image. The base image has no finding; all nine come
+from the application's dependencies:
+
+\begin{Verbatim}[fontsize=\scriptsize]
+Node.js (node-pkg)
+Total: 9 (CRITICAL: 9)
+crypto-js    CVE-2023-46233   CRITICAL fixed 3.3.0  -> 4.2.0   PBKDF2 1,000 times weaker than specified
+             CVE-2026-71851                   3.3.0  -> 4.0.0   Insufficient entropy
+handlebars   CVE-2026-106445           fixed 4.7.9  -> 4.7.10  JavaScript injection
+             CVE-2026-106446                  4.7.9  -> 4.7.10  JavaScript injection via AST type
+jsonwebtoken CVE-2015-9235             fixed 0.1.0  -> 4.2.2   verification step bypass
+             (second copy, 0.4.0, under express-jwt/node_modules: same CVE)
+lodash       CVE-2019-10744            fixed 2.4.2  -> 4.17.12 prototype pollution (defaultsDeep)
+proxy-addr   CVE-2026-90711            fixed 2.0.7  -> 2.0.8   IP spoofing
+tar          CVE-2026-59873            fixed 6.2.1  -> 7.5.19  DoS via crafted gzip bomb
+##[error]Process completed with exit code 1.
+\end{Verbatim}
+
+\textbf{Did the gate block the pipeline?} Yes. Every one of the nine is
+CRITICAL and has a fixed version, which is exactly what the gate is
+configured to catch, so Trivy returned exit code~1, the step and the job
+failed, and the run is marked as failed. In run~\#8 the result is identical
+(\texttt{Total: 9 (CRITICAL: 9)}). This is the expected outcome for Juice
+Shop, which keeps old libraries on purpose; in a real project the gate would
+force an upgrade (all fixes are available) or a documented exception.
+
+Our assessment: the most serious for this application are
+\texttt{jsonwebtoken} (an attacker can forge tokens that pass verification,
+which is the account-impersonation threat of Exercise~1) and
+\texttt{handlebars}/\texttt{lodash} (code injection and prototype pollution
+in server-side code). Compared with Exercise~2, where the scan listed 10
+CRITICAL and 51 HIGH findings, the gate prints much less: HIGH findings are no
+longer shown at all, and the CRITICAL \texttt{marsdb} finding disappeared
+because of \texttt{ignore-unfixed} (Section~\ref{sec:unfixed}).
+
+\subsection{SAST (Semgrep)}
+
+Semgrep~1.190.0 ran 392 rules on 1\,118 files and reported 61 findings, then
+the SARIF upload failed:
+
+\begin{Verbatim}[fontsize=\footnotesize]
+ * Findings: 61 (61 blocking)
+ * Rules run: 392
+Ran 392 rules on 1118 files: 61 findings.
+...
+##[warning]Code scanning is not enabled for this repository. Please enable code
+  scanning in the repository settings.
+##[error]Please verify that the necessary features are enabled: Code scanning is
+  not enabled for this repository.
+\end{Verbatim}
+
+\textbf{GitHub $\rightarrow$ Security $\rightarrow$ Code scanning is empty for
+our repository.} Code scanning is only available for public repositories, or
+for private ones that belong to an organisation with GitHub Code Security.
+\texttt{atlasjx/les-tp4} is a private repository of a personal account, so
+GitHub rejected the SARIF file. The Semgrep step itself succeeded (because of
+\texttt{|| true}), but the \emph{Upload SARIF to Security tab} step failed,
+and with it the job.
+
+Since the alerts could not be read in the Security tab, we reproduced the
+scan locally with the same Semgrep version (1.190.0, \texttt{-{}-config auto})
+on the files of the same commit. The local scan of commit \texttt{0bdf419}
+gives 63 findings; the two extra findings are the two new tag-pinned
+\texttt{uses} lines that commit adds to \texttt{ci.yml}, so the
+breakdown below matches run~\#7. The types of issue found are:
+
+\begin{table}[H]
+  \centering
+  \caption{Semgrep findings by type (\texttt{-{}-config auto}, Semgrep 1.190.0).}
+  \begin{tabularx}{\linewidth}{L{4.6cm}C{1.4cm}C{1.7cm}Y}
+    \toprule
+    \textbf{Type} & \textbf{Findings} & \textbf{Severity} & \textbf{Main rules and locations} \\
+    \midrule
+    Injection (SQL, code, property) & 10 & ERROR / WARNING &
+      \texttt{express-sequelize-injection} in \texttt{routes/login.ts},
+      \texttt{routes/search.ts} and 4 challenge snippets;
+      \texttt{code-string-concat} and \texttt{eval-detected} (\texttt{routes/userProfile.ts},
+      \texttt{routes/captcha.ts}); \texttt{remote-property-injection} \\
+    Hard-coded secrets and keys & 7 & ERROR / WARNING &
+      \texttt{detected-jwt-token} (frontend unit tests),
+      \texttt{detected-generic-secret} (\texttt{data/static/users.yml}),
+      \texttt{hardcoded-jwt-secret}, \texttt{hardcoded-hmac-key} (\texttt{lib/insecurity.ts}) \\
+    Path traversal, file exposure, redirects & 11 & WARNING &
+      \texttt{express-res-sendfile}, \texttt{express-check-directory-listing},
+      \texttt{path-join-resolve-traversal}, \texttt{express-open-redirect} \\
+    XSS and unsafe templates & 4 & WARNING / INFO &
+      \texttt{unknown-value-with-script-tag}, \texttt{template-explicit-unescape},
+      \texttt{detect-replaceall-sanitization} \\
+    ReDoS, prototype pollution, format strings & 5 & WARNING / INFO &
+      \texttt{detect-non-literal-regexp}, \texttt{prototype-pollution-loop},
+      \texttt{unsafe-formatstring} \\
+    Infrastructure (Terraform, AWS) & 9 & WARNING &
+      public subnets, ELB without access logs, old TLS policy
+      (challenge snippets in \texttt{data/static/codefixes/}) \\
+    CI supply chain & 15 / 17 & WARNING &
+      \texttt{github-actions-mutable-action-tag}: every \texttt{uses} with a
+      tag or branch instead of a SHA \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+Our assessment: the findings that matter are the injection and
+hard-coded-secret findings in code that runs (\texttt{routes/},
+\texttt{lib/}). They match threats we identified in Exercise~1 (SQL
+injection, account impersonation). About a third of the findings are noise
+for this repository: challenge snippets that are displayed but never
+executed, Terraform files that are not deployed, and JWTs used as unit-test
+fixtures. The 15--17 mutable-tag findings are a valid warning about our own
+workflow (see Section~\ref{sec:limits}).
+
+\subsection{SCA (OWASP Dependency-Check)}
+
+The \texttt{sca-report} artifact of run~\#7 (report generated 27~Dec~2026,
+17:03:22\,GMT; NVD data last modified 26~Dec~2026) analysed the two
+\texttt{package-lock.json} files:
+
+\begin{table}[H]
+  \centering
+  \caption{Dependency-Check summary (artifact \texttt{sca-report}, run 52141918397).}
+  \begin{tabularx}{\linewidth}{L{6cm}Y}
+    \toprule
+    Dependencies scanned & 57 \\
+    Vulnerable dependencies & 44 \\
+    Vulnerabilities found & 135 (0 suppressed) \\
+    Highest severity per vulnerable dependency & 8 CRITICAL, 20 HIGH, 13 MEDIUM, 2 MODERATE, 1 LOW \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\begin{table}[H]
+  \centering
+  \caption{Dependencies with a CRITICAL vulnerability and their potential impact.}
+  \begin{tabularx}{\linewidth}{L{3.3cm}C{1.1cm}Y}
+    \toprule
+    \textbf{Dependency} & \textbf{Vulns} & \textbf{Potential impact} \\
+    \midrule
+    \texttt{jsonwebtoken} 0.4.0 & 4 & Verification bypass (GHSA-c7hr-j4mj-j2w6 / CVE-2015-9235):
+      forged tokens accepted, i.e.\ login as any user. \\
+    \texttt{lodash} 2.4.2 & 4 & Prototype pollution (CVE-2019-10744) and command injection
+      via \texttt{template}: tampering with application objects, possibly code execution. \\
+    \texttt{marsdb} 0.6.11 & 1 & Command injection through \texttt{\$where} selectors
+      (GHSA-5mrr-rgp6-x4gr); \emph{no fixed version exists}. \\
+    \texttt{handlebars} 4.7.9 & 3 & JavaScript injection when templates are compiled: server-side code execution. \\
+    \texttt{crypto-js} 3.3.0 & 2 & Weak PBKDF2 and insufficient entropy: hashes and keys easier to brute-force. \\
+    \texttt{proxy-addr} 2.0.7 & 1 & IP spoofing: bypass of IP-based logging, rate limits or allow-lists. \\
+    \texttt{vite} 8.3.0 & 7 & Development server only (frontend build tool); not in the production image. \\
+    \texttt{cross-spawn} 7.0.6 & 3 & Frontend build-time dependency; not in the production image. \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+Among the HIGH ones, \texttt{tar} (23 vulnerabilities, path traversal and
+DoS), \texttt{undici} (16), \texttt{sanitize-html} 1.4.2 (11, mostly XSS
+bypasses and ReDoS) and \texttt{express-jwt} 0.1.3 (authorisation bypass) are
+the most relevant for this application.
+
+Our assessment: Dependency-Check and Trivy agree on the critical runtime
+libraries (\texttt{jsonwebtoken}, \texttt{lodash}, \texttt{crypto-js},
+\texttt{handlebars}, \texttt{proxy-addr}), which increases confidence in
+those findings. Dependency-Check reads the lockfiles, so it also reports
+build-time packages such as \texttt{vite} and \texttt{cross-spawn} that never
+reach the image; Trivy only sees what is installed in the image. The report
+is informational: no threshold (\texttt{-{}-failOnCVSS}) is configured.
+
+\subsection{Final outcome of the workflow}
+
+Run~\#7 is marked \textbf{failed}. Only \texttt{build} succeeded. The three
+scan jobs failed, for three different reasons, and only one of them is a
+security gate doing its job:
+
+\begin{itemize}
+  \item \texttt{container-scan}: \textbf{intended} failure. The Trivy gate found
+        nine CRITICAL vulnerabilities with fixes and returned exit code~1.
+  \item \texttt{sast-scan}: \textbf{not} a gate decision. Semgrep returned
+        success because of \texttt{|| true}; the job failed at the SARIF upload
+        because code scanning is not available for this private repository.
+  \item \texttt{sca-scan}: \textbf{not} a gate decision either. As in
+        Exercise~2, Dependency-Check refuses to extract the path-traversal test
+        archives in \texttt{test/files/} (\texttt{arbitraryFileWrite.zip},
+        \texttt{videoExploit.zip}) and the encrypted
+        \texttt{passwordProtected.zip}, finishes the analysis, writes the
+        report and then exits with an error. The upload step
+        (\texttt{if: always()}) still saved the report.
+\end{itemize}
+
+The jobs have no \texttt{needs} between them except
+\texttt{container-scan} $\rightarrow$ \texttt{build}, so each failure is
+independent and all reports were still produced.
+
+\subsection{Why Semgrep ends with \texttt{|| true}}
+
+In a shell step, the step fails when the command returns a non-zero exit
+code. \texttt{|| true} replaces any non-zero exit code by success, so the step
+never fails because of Semgrep and the following steps run. The intention is
+a \emph{report-only} phase: the findings go to the SARIF file and the
+Security tab instead of blocking the build.
+
+In fact, without \texttt{-{}-error} Semgrep already exits with~0 when it only
+finds issues (Exercise~2). What \texttt{|| true} additionally hides are real
+errors: an invalid configuration, a failure to download the rules for
+\texttt{-{}-config auto}, a crash or a timeout. The implications are:
+\begin{itemize}
+  \item a scan that did not run looks exactly like a clean scan (green step), a
+        false sense of security;
+  \item if no SARIF file was written, the problem only shows up later, at the
+        upload step;
+  \item nobody is forced to look at the findings, so they can accumulate.
+\end{itemize}
+It is acceptable while a team triages an initial backlog, but it should be
+temporary and replaced by an explicit threshold (Phase~2, Option~A).
+
+\subsection{What \texttt{ignore-unfixed: true} changes}
+\label{sec:unfixed}
+
+With \texttt{ignore-unfixed: true}, Trivy drops every vulnerability whose
+status is not \emph{fixed}, i.e.\ for which the package maintainers have not
+published a patched version. The gate then only blocks on problems the team
+can actually solve by upgrading, which avoids a pipeline that is red forever.
+
+To measure the effect, we scanned the image artifact of run~\#8 locally with
+the same Trivy version (v0.70.0) without that option: there are 10 CRITICAL
+findings instead of 9 (and 53 HIGH instead of 52). The one that disappears is
+\texttt{marsdb} 0.6.11, GHSA-5mrr-rgp6-x4gr: command injection with
+\emph{no fix available}. Dependency-Check still reports it.
+
+The security limitations are:
+\begin{itemize}
+  \item the vulnerabilities with no fix are often the most dangerous ones,
+        because the only mitigations are replacing the package or isolating the
+        code; the gate hides exactly those;
+  \item the risk is accepted implicitly: there is no record, owner or review
+        date, unlike an entry in \texttt{.trivyignore};
+  \item the output no longer lists them, so a reader of the log does not know
+        they exist; combined with \texttt{severity: CRITICAL}, the 52 fixable
+        HIGH findings are hidden too.
+\end{itemize}
+A better setup keeps the gate as it is and adds a second, report-only Trivy
+step (\texttt{CRITICAL,HIGH}, without \texttt{ignore-unfixed},
+\texttt{exit-code: '0'}) so that unfixed findings remain visible and can be
+tracked.
+
+% ---------------------------------------------------------------------
+\section{Phase 2 -- Tune the gates and close the loop}
+
+Both changes of this phase are in commit \texttt{0bdf419} and were executed in
+run~\#8 (52144622995).
+
+\subsection{Secret scanning in CI (Gitleaks)}
+\label{sec:gitleaks}
+
+The new \texttt{secret-scan} job checks out the full history
+(\texttt{fetch-depth: 0}) and runs \texttt{gitleaks/gitleaks-action@v2},
+which installed Gitleaks 8.24.3 with its default rules (the repository has
+no \texttt{.gitleaks.toml}). It is a server-side control: unlike the
+pre-commit hook of Exercise~1, it cannot be skipped with
+\texttt{git commit -{}-no-verify}. The account is personal, so the action does
+not need a \texttt{GITLEAKS\_LICENSE}.
+
+\begin{Verbatim}[fontsize=\footnotesize]
+event type: push
+gitleaks detect --redact -v --exit-code=2 --report-format=sarif
+  --report-path=results.sarif --log-level=debug --log-opts=-1
+INF 1 commits scanned.
+INF scanned ~407 bytes (407 bytes) in 137ms
+INF no leaks found
+Artifact gitleaks-results.sarif.zip successfully finalized.
+No leaks detected
+\end{Verbatim}
+
+The job passed, but this does \emph{not} mean the repository has no secrets.
+On a \texttt{push} event the action only scans the commits of that push
+(\texttt{-{}-log-opts=-1}: the single commit \texttt{0bdf419}, which only
+changes \texttt{ci.yml}). The full history is scanned only on
+\texttt{workflow\_dispatch} and \texttt{schedule} events. This is the right
+design for a gate (each push is judged on what it adds), but it means the
+fake secrets Juice Shop ships with are not visible in this run.
+
+To examine them, we started the workflow manually (run~\#9, 52203082590,
+\texttt{workflow\_dispatch}). On that event the action runs Gitleaks without
+\texttt{-{}-log-opts}, i.e.\ on the whole history, and the gate fails:
+
+\begin{Verbatim}[fontsize=\footnotesize]
+event type: workflow_dispatch
+gitleaks detect --redact -v --exit-code=2 --report-format=sarif
+  --report-path=results.sarif --log-level=debug
+INF 21437 commits scanned.
+INF scanned ~68617642 bytes (68.62 MB) in 14.8s
+WRN leaks found: 217
+Artifact gitleaks-results.sarif.zip successfully finalized.
+##[warning]Leaks detected, see job summary for details
+\end{Verbatim}
+
+The step \emph{Run Gitleaks} and the \texttt{secret-scan} job are marked as
+failed (01:33:49--01:34:18\,UTC). The SARIF artifact lists
+\textbf{217 findings in 63 files} (rules \texttt{generic-api-key}~158,
+\texttt{jwt}~53, \texttt{private-key}~6). The table classifies them by
+location; a local run of the same Gitleaks version gave the same 217
+findings, which we used to group them by file.
+
+\begin{table}[H]
+  \centering
+  \caption{Gitleaks findings in the full history (Gitleaks 8.24.3, default rules).}
+  \begin{tabularx}{\linewidth}{L{4.2cm}C{1.4cm}Y}
+    \toprule
+    \textbf{Where} & \textbf{Findings} & \textbf{What it is} \\
+    \midrule
+    Tests (\texttt{test/}, \texttt{cypress/}, \texttt{*.spec.ts}) & 189 &
+      JWTs (53) and passwords (135) used as fixtures for API and e2e tests,
+      one private key in a passkey test credential \\
+    Seed data (\texttt{data/}) & 11 &
+      passwords and TOTP secrets of the shop's demo users (\texttt{users.yml},
+      \texttt{datacreator.js}) \\
+    Application code & 13 &
+      private key in old \texttt{lib/insecurity.js} (JWT signing key, 2017),
+      hard-coded password checks in \texttt{routes/login.ts}/\texttt{.js},
+      a session secret in \texttt{server.js} (2014), a \texttt{repo\_token} in
+      \texttt{.travis.yml} (2014), keys in Terraform files \\
+    Frontend & 4 &
+      false positives: product names such as ``1Password'' in
+      \texttt{passkey-providers.ts} \\
+    \midrule
+    \textbf{Total} & \textbf{217} & 63 findings are in 18 files still present at \texttt{HEAD} \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\textbf{Intentional test data versus genuine risk.} Almost all of these are
+deliberate: Juice Shop's challenges require known user passwords, a weak JWT
+key and forgeable tokens, and its tests need them as fixtures. They protect
+nothing outside the lab. The types of finding that would be a genuine risk in
+a real project are:
+\begin{itemize}
+  \item the \textbf{private key used to sign JWTs} (\texttt{lib/insecurity.js},
+        still embedded in \texttt{lib/insecurity.ts}, where Trivy also found it
+        in Exercise~2): whoever has it can issue valid tokens for any user;
+  \item \textbf{CI and service tokens} such as the \texttt{repo\_token} in
+        \texttt{.travis.yml} and the session secret in \texttt{server.js}:
+        they give access to external services or allow session forgery, and
+        they stay valid in the history even after the file changes;
+  \item \textbf{real user credentials} and TOTP seeds in seed data;
+  \item cloud keys in infrastructure code.
+\end{itemize}
+In a real project each of these would have to be revoked and rotated, not
+only deleted, because the Git history keeps them. The intentional ones should
+be documented in a \texttt{.gitleaksignore} (by fingerprint) so that the gate
+stays meaningful.
+
+\subsection{Gate tuning: Option A -- SAST as an enforcing gate}
+
+We chose Option~A. The Semgrep command became
+\texttt{semgrep scan -{}-config auto -{}-severity ERROR -{}-error -{}-sarif -{}-output
+semgrep.sarif}, without \texttt{|| true}.
+
+\begin{Verbatim}[fontsize=\footnotesize]
+ * Findings: 12 (12 blocking)
+ * Rules run: 118
+Ran 118 rules on 1118 files: 12 findings.
+##[error]Process completed with exit code 1.
+...
+##[error]Please verify that the necessary features are enabled: Code scanning is
+  not enabled for this repository.
+\end{Verbatim}
+
+\textbf{Which findings now cause the pipeline to fail?} The 12 findings of
+rules with severity ERROR (reproduced locally with the same version; the
+count matches the run):
+
+\begin{table}[H]
+  \centering
+  \caption{The 12 blocking Semgrep findings (severity ERROR).}
+  \begin{tabularx}{\linewidth}{L{5.7cm}YL{2.4cm}}
+    \toprule
+    \textbf{Rule} & \textbf{Location} & \textbf{Runs in the app?} \\
+    \midrule
+    \texttt{express-sequelize-injection} (CWE-89) & \texttt{routes/login.ts:34}, \texttt{routes/search.ts:23} & yes \\
+    \texttt{express-sequelize-injection} (CWE-89) & 4 snippets in \texttt{data/static/codefixes/} & no (displayed only) \\
+    \texttt{code-string-concat} (CWE-95) & \texttt{routes/userProfile.ts:65} (\texttt{eval}) & yes \\
+    \texttt{remote-property-injection} (CWE-522) & \texttt{routes/currentUser.ts:31} & yes \\
+    \texttt{detected-generic-secret} (CWE-798) & \texttt{data/static/users.yml:151} & seed data \\
+    \texttt{detected-jwt-token} (CWE-321) & 3 in frontend unit tests (\texttt{*.spec.ts}) & no (test fixtures) \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+Compared with Phase~1, the \texttt{sast-scan} job now fails at the Semgrep
+step itself (exit code~1) instead of only at the upload. Note that
+\texttt{-{}-severity ERROR} does not only set the threshold: it also restricts
+the scan to the 118 ERROR rules (392 before), so the 49 WARNING/INFO findings
+of Phase~1 are no longer reported anywhere.
+
+\textbf{Does the pipeline still upload the SARIF report?} It tries to.
+Semgrep writes \texttt{semgrep.sarif} before exiting with code~1, and the
+upload step has \texttt{if: always()}, so it runs even though the previous
+step failed. The upload is rejected, as in Phase~1, only because code
+scanning is not available for this private repository. In a public
+repository or an organisation with Code Security, the 12 alerts would appear
+in the Security tab; without \texttt{if: always()} a failing gate would skip
+the upload and the developers would see a red build without the details.
+
+\textbf{Advantages and disadvantages of blocking on SAST.}
+\begin{itemize}
+  \item[+] Injection and eval issues are stopped before merge, when they are
+        cheapest to fix; the two real SQL injections and the \texttt{eval}
+        we ranked highest in Exercise~1 now block the build.
+  \item[+] The policy is explicit and automatic; nobody has to remember to
+        read the report.
+  \item[$-$] False positives block delivery: here 8 of the 12 blocking findings
+        are in code that never runs (snippets, test fixtures, seed data).
+        Without triage and suppressions (\texttt{nosemgrep},
+        \texttt{.semgrepignore}) developers learn to bypass the gate.
+  \item[$-$] \texttt{-{}-config auto} downloads rules that change over time, so
+        the same commit can pass today and fail tomorrow; a fixed ruleset
+        would make the gate reproducible.
+  \item[$-$] Lower-severity findings disappear from the report, as noted above.
+        Running Semgrep twice (a full report-only scan for the SARIF and a
+        second \texttt{-{}-severity ERROR -{}-error} run as the gate) keeps both.
+\end{itemize}
+
+\subsection{Security gate policy}
+
+The table reflects what the pipeline actually enforces after commit
+\texttt{0bdf419}, not only the intended policy.
+
+\begin{table}[H]
+  \centering
+  \caption{Security gate policy as implemented.}
+  \begin{tabularx}{\linewidth}{L{2.1cm}YYL{2.8cm}}
+    \toprule
+    \textbf{Control} & \textbf{What blocks the build?} & \textbf{What only informs?} & \textbf{Who reviews exceptions?} \\
+    \midrule
+    SAST (Semgrep) &
+      Any finding of a rule with severity ERROR (\texttt{-{}-config auto}); 12 today. &
+      Nothing at the moment: WARNING/INFO rules are not run. Should be a full
+      report-only scan. &
+      Security team, with the developer who owns the code (\texttt{nosemgrep} with justification). \\
+    SCA (Dependency-Check) &
+      Nothing by policy (no \texttt{-{}-failOnCVSS}). The job fails only because of
+      the test archives. &
+      All 135 vulnerabilities in 44 dependencies. &
+      Security team / development team (suppression file). \\
+    Container scanning (Trivy) &
+      CRITICAL vulnerabilities with an available fix; 9 today. &
+      Nothing is printed for HIGH or unfixed findings; they are hidden, not reported. &
+      Security team / DevOps team (\texttt{.trivyignore} with reason, owner, review date). \\
+    Secret scanning (Gitleaks) &
+      Any finding of the default rules in the commits of a push or PR. &
+      Nothing yet: false positives would be listed in \texttt{.gitleaksignore}. &
+      Security team; a confirmed leak is revoked and rotated by the owner of the secret. \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+Justification and decisions:
+\begin{itemize}
+  \item \textbf{SAST} blocks only on ERROR because the WARNING level contains
+        many findings in code that never runs (Exercise~2 triage); blocking on
+        all 61 would keep the pipeline red without improving security.
+  \item \textbf{SCA} stays informational in this exercise because Option~A was
+        chosen. Our next step would be \texttt{-{}-failOnCVSS 9} with a
+        suppression file, and excluding \texttt{test/files/} (or suppressing the
+        three archives) so that the job fails only for a policy reason.
+  \item \textbf{Container scanning} blocks on what can be fixed by upgrading;
+        unfixed findings such as \texttt{marsdb} must be tracked by a
+        report-only scan and, if accepted, recorded in \texttt{.trivyignore}.
+  \item \textbf{Secret scanning} blocks on any new finding because a leaked
+        secret cannot be ``un-leaked''; the cost of a false positive is one
+        entry in \texttt{.gitleaksignore}.
+\end{itemize}
+
+\clearpage
+\subsection{Traceability matrix}
+
+\begin{table}[H]
+  \centering
+  \caption{Traceability from the seven Exercise~1 threats, plus the secret
+    leakage addressed by the pre-commit hook (Exercise~1, Phase~3), to the
+    pipeline controls (runs \#7 to \#9).}
+  \footnotesize
+  \renewcommand{\arraystretch}{1.2}
+  \begin{tabularx}{\linewidth}{L{2.3cm}L{2.3cm}L{4.1cm}L{1.5cm}Y}
+    \toprule
+    \textbf{Threat (Ex.~1)} & \textbf{Control} & \textbf{Pipeline evidence} & \textbf{Coverage} & \textbf{Justification} \\
+    \midrule
+    1. SQL injection &
+      SAST gate (Semgrep ERROR) &
+      Run \#8, \texttt{sast-scan}: \texttt{express-sequelize-}\allowbreak\texttt{injection} in \texttt{login.ts:34}, \texttt{search.ts:23} &
+      Covered &
+      Both known injection points are detected and block the build. Limited
+      to patterns Semgrep knows; no DAST. \\
+    2. XSS &
+      SAST (WARNING, not run by the gate); SCA &
+      Run \#7, Semgrep: \texttt{unknown-value-with-}\allowbreak\texttt{script-tag}, \texttt{template-explicit-}\allowbreak\texttt{unescape}; \texttt{sca-report}: \texttt{sanitize-html} 1.4.2 &
+      Partly covered &
+      Detected only as information, and since Option~A not even reported;
+      client-side XSS in Angular templates is not analysed in depth. \\
+    3. Broken access control / IDOR &
+      None &
+      -- &
+      Not covered &
+      Authorisation is business logic; it needs access-control tests or DAST,
+      which the pipeline does not have. \\
+    4. Account impersonation &
+      Container gate; SAST; secret scanning &
+      Run \#7/\#8, Trivy: \texttt{jsonwebtoken} CVE-2015-9235 (blocks); Semgrep: \texttt{hardcoded-jwt-}\allowbreak\texttt{secret} &
+      Partly covered &
+      Token forging through vulnerable libraries and hard-coded keys is
+      detected; weak passwords, cookie flags and MFA are not checkable statically. \\
+    5. HTTP interception &
+      None &
+      -- &
+      Not covered &
+      TLS/HSTS are deployment configuration; the pipeline scans code and the
+      image, not the running service. \\
+    6. Unauthorised DB access &
+      SAST gate; secret scanning &
+      Run \#8: SQL injection findings (above); Semgrep \texttt{detected-generic-}\allowbreak\texttt{secret} in \texttt{users.yml} &
+      Partly covered &
+      The main path to the data (SQL injection) is gated; port exposure,
+      volumes and encryption at rest are not checked. \\
+    7. Application DoS &
+      Container gate; SCA &
+      Trivy: \texttt{tar} CVE-2026-59873 (gzip bomb, blocks); \texttt{sca-report}: ReDoS in \texttt{sanitize-html}, \texttt{undici} &
+      Partly covered &
+      Known DoS bugs in libraries are found; missing rate limiting or request
+      limits in our own code are not. \\
+    8. Secret leakage in commits &
+      Secret scanning (Gitleaks in CI) &
+      Run \#8: 1 commit scanned, no leaks; run \#9 (manual, full history): 217 findings, job fails &
+      Covered &
+      Every push and PR is scanned server-side, so \texttt{-{}-no-verify} no
+      longer bypasses the control. Old commits are only covered by a manual or
+      scheduled full scan (run \#9). \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+% ---------------------------------------------------------------------
+\section{Effectiveness and limitations}
+\label{sec:limits}
+
+\begin{itemize}
+  \item \textbf{Gates that fail for the wrong reason.} Of the three red scan
+        jobs in run~\#7, only Trivy failed because of the policy. A pipeline
+        that is always red (SCA archive errors, SARIF upload) teaches the team
+        to ignore red builds, which defeats the gates. Making the repository
+        public (or using an organisation with Code Security) and suppressing
+        the three test archives would leave only policy failures.
+  \item \textbf{Hidden findings.} \texttt{ignore-unfixed}, \texttt{severity:
+        CRITICAL} and \texttt{-{}-severity ERROR} all remove findings from the
+        output, not only from the decision. Each gate should be paired with a
+        report-only scan.
+  \item \textbf{Incremental secret scanning.} Gitleaks on \texttt{push} only
+        sees new commits; a scheduled full-history scan is needed for what was
+        committed before the job existed. Run~\#9 shows that such a scan fails
+        today on the 217 intentional findings, so they must first be recorded
+        in a \texttt{.gitleaksignore}.
+  \item \textbf{Supply chain of the pipeline itself.} Semgrep flags 17
+        \texttt{uses} lines that reference a tag or a branch
+        (\texttt{actions/checkout@v4}, \texttt{gitleaks-action@v2},
+        \texttt{Dependency-Check\_Action@main}, \ldots). Only Trivy is pinned
+        by SHA. Pinning the remaining actions by SHA, announced in the
+        Exercise~2 report, is still to do.
+  \item \textbf{What static gates cannot see.} Access control, transport
+        security and rate limiting (threats~3, 5 and~7) need DAST or
+        configuration checks on the deployed service.
+\end{itemize}
+
+% ---------------------------------------------------------------------
+\clearpage
+\section*{References}
+\addcontentsline{toc}{section}{References}
+
+\begin{itemize}
+  \item GitHub Docs. About code scanning (availability for public and private repositories).
+        \url{https://docs.github.com/en/code-security/code-scanning/introduction-to-code-scanning/about-code-scanning}
+  \item Semgrep CLI reference (\texttt{-{}-severity}, \texttt{-{}-error}). \url{https://semgrep.dev/docs/cli-reference}
+  \item Trivy documentation (\texttt{-{}-ignore-unfixed}, \texttt{.trivyignore}). \url{https://trivy.dev/}
+  \item OWASP Dependency-Check. \url{https://owasp.org/www-project-dependency-check/}
+  \item Gitleaks and gitleaks-action. \url{https://github.com/gitleaks/gitleaks-action}
+  \item GitHub Security Advisory GHSA-69fq-xp46-6x23 (trivy-action tag compromise).
+        \url{https://github.com/aquasecurity/trivy/security/advisories/GHSA-69fq-xp46-6x23}
+  \item GitHub Advisory GHSA-5mrr-rgp6-x4gr (\texttt{marsdb} command injection).
+        \url{https://github.com/advisories/GHSA-5mrr-rgp6-x4gr}
+\end{itemize}
+
+% ---------------------------------------------------------------------
+\appendix
+\section{Final \texttt{ci.yml}}
+\label{app:ciyml}
+
+\VerbatimInput[numbers=left,fontsize=\scriptsize]{../../.github/workflows/ci.yml}
+
+\end{document}
