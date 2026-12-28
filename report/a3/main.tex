@@ -95,7 +95,7 @@ GitHub Actions pipeline built in Exercise~2 are turned into security gates,
 server-side secret scanning is added, and the gates are tied back to the
 threats of Exercise~1. The repository is
 \href{https://github.com/atlasjx/les-tp4}{\texttt{atlasjx/les-tp4}} (private
-to the group) and the workflow is \texttt{.github/workflows/ci.yml} (final
+during runs \#7--\#9, public since 28~Dec~2026) and the workflow is \texttt{.github/workflows/ci.yml} (final
 listing in Appendix~\ref{app:ciyml}). Two push runs are the evidence for
 this exercise:
 
@@ -127,9 +127,11 @@ and \url{https://github.com/atlasjx/les-tp4/actions/runs/52144622995}.
 A third run of the same commit, started manually
 (\#9, ID 52203082590, \texttt{workflow\_dispatch}, 28~Dec~2026), was used to
 scan the full Git history with Gitleaks (Section~\ref{sec:gitleaks}); its other
-four jobs gave the same results as run~\#8.
-Because the repository is private, the evidence (job results, log excerpts,
-artifacts) is reproduced in the report; the \texttt{sca-report} HTML and the
+four jobs gave the same results as run~\#8. The final state of the
+pipeline, after the repository was made public and one false failure was
+removed, is run~\#21 (Section~\ref{sec:final}). Job logs of a public
+repository can only be read after signing in to GitHub, so the relevant log
+excerpts are reproduced in the report; the \texttt{sca-report} HTML and the
 Gitleaks SARIF are delivered together with this PDF.
 
 \evidence[0.85]{run7.png}{Run \#7 (52141918397): \texttt{build} succeeds, the three scan jobs fail.}
@@ -203,16 +205,18 @@ Ran 392 rules on 1118 files: 61 findings.
   not enabled for this repository.
 \end{Verbatim}
 
-\textbf{GitHub $\rightarrow$ Security $\rightarrow$ Code scanning is empty for
-our repository.} Code scanning is only available for public repositories, or
+\textbf{GitHub $\rightarrow$ Security $\rightarrow$ Code scanning was empty
+during this run.} Code scanning is only available for public repositories, or
 for private ones that belong to an organisation with GitHub Code Security.
-\texttt{atlasjx/les-tp4} is a private repository of a personal account, so
-GitHub rejected the SARIF file. The Semgrep step itself succeeded (because of
-\texttt{|| true}), but the \emph{Upload SARIF to Security tab} step failed,
-and with it the job.
+At that time \texttt{atlasjx/les-tp4} was a private repository of a personal
+account, so GitHub rejected the SARIF file. The Semgrep step itself succeeded
+(because of \texttt{|| true}), but the \emph{Upload SARIF to Security tab}
+step failed, and with it the job. After the repository was made public, the
+upload works and the Security tab lists the alerts of the gate
+(Section~\ref{sec:final}); the 61 findings of this report-only phase were
+never uploaded.
 
-Since the alerts could not be read in the Security tab, we reproduced the
-scan locally with the same Semgrep version (1.190.0, \texttt{-{}-config auto})
+To see all 61 findings, we reproduced the scan locally with the same Semgrep version (1.190.0, \texttt{-{}-config auto})
 on the files of the same commit. The local scan of commit \texttt{0bdf419}
 gives 63 findings; the two extra findings are the two new tag-pinned
 \texttt{uses} lines that commit adds to \texttt{ci.yml}, so the
@@ -339,7 +343,8 @@ security gate doing its job:
 
 The jobs have no \texttt{needs} between them except
 \texttt{container-scan} $\rightarrow$ \texttt{build}, so each failure is
-independent and all reports were still produced.
+independent and all reports were still produced. Both failures that are not
+gate decisions were removed later (Section~\ref{sec:final}).
 
 \subsection{Why Semgrep ends with \texttt{|| true}}
 
@@ -522,6 +527,7 @@ count matches the run):
 \begin{table}[H]
   \centering
   \caption{The 12 blocking Semgrep findings (severity ERROR).}
+  \label{tab:blocking}
   \begin{tabularx}{\linewidth}{L{5.7cm}YL{2.4cm}}
     \toprule
     \textbf{Rule} & \textbf{Location} & \textbf{Runs in the app?} \\
@@ -542,14 +548,15 @@ step itself (exit code~1) instead of only at the upload. Note that
 the scan to the 118 ERROR rules (392 before), so the 49 WARNING/INFO findings
 of Phase~1 are no longer reported anywhere.
 
-\textbf{Does the pipeline still upload the SARIF report?} It tries to.
-Semgrep writes \texttt{semgrep.sarif} before exiting with code~1, and the
-upload step has \texttt{if: always()}, so it runs even though the previous
-step failed. The upload is rejected, as in Phase~1, only because code
-scanning is not available for this private repository. In a public
-repository or an organisation with Code Security, the 12 alerts would appear
-in the Security tab; without \texttt{if: always()} a failing gate would skip
-the upload and the developers would see a red build without the details.
+\textbf{Does the pipeline still upload the SARIF report?} Yes. Semgrep
+writes \texttt{semgrep.sarif} before exiting with code~1, and the upload step
+has \texttt{if: always()}, so it runs even though the previous step failed.
+In run~\#8 GitHub rejected the file only because the repository was still
+private. In run~\#21, on the public repository, the same configuration fails
+at the Semgrep step and the next step logs \texttt{Successfully uploaded
+results}: the 12 alerts are in the Security tab (Section~\ref{sec:final}).
+Without \texttt{if: always()} a failing gate would skip the upload and the
+developers would see a red build without the details.
 
 \textbf{Advantages and disadvantages of blocking on SAST.}
 \begin{itemize}
@@ -570,10 +577,86 @@ the upload and the developers would see a red build without the details.
         second \texttt{-{}-severity ERROR -{}-error} run as the gate) keeps both.
 \end{itemize}
 
+\subsection{Final state of the pipeline (run \#21)}
+\label{sec:final}
+
+On 28~Dec~2026 the repository was made public, so the SARIF upload is now
+accepted. The same day, two changes generated with GitHub Copilot were
+proposed to make the red jobs green:
+\begin{itemize}
+  \item pull request \#1 (merged as \texttt{b50de41}) removed \texttt{-{}-error}
+        from Semgrep, which undid Option~A;
+  \item pull request \#3 excluded the test ZIPs from Dependency-Check and added
+        a \texttt{.trivyignore} with all nine CRITICAL CVEs and a single generic
+        comment, which would have switched the Trivy gate off.
+\end{itemize}
+We reviewed both against the policy of this exercise. Commit \texttt{30215e1}
+(\texttt{ci: Restore Semgrep gate and exclude test ZIPs from SCA}) restores
+\texttt{-{}-error} and keeps only the ZIP exclusion
+(\texttt{-{}-exclude **/test/files/*.zip}); pull request \#3 was closed
+without merging. A blanket \texttt{.trivyignore} has no reason, owner or
+review date per CVE, which is exactly what an exception must document.
+
+\begin{table}[H]
+  \centering
+  \caption{Run \#21 (ID 52288741893, \texttt{push} of \texttt{30215e1}, 28~Dec~2026).}
+  \begin{tabularx}{\linewidth}{L{3cm}L{2cm}Y}
+    \toprule
+    \textbf{Job} & \textbf{Result} & \textbf{Why} \\
+    \midrule
+    \texttt{build} & success & image built and exported \\
+    \texttt{sca-scan} & success & 54 dependencies scanned (the 3 test ZIPs excluded); still 44 vulnerable and 135 vulnerabilities, report only \\
+    \texttt{secret-scan} & success & 1 commit scanned (\texttt{ci.yml} only), no leaks \\
+    \texttt{sast-scan} & \textbf{failure} & Semgrep gate: 12 ERROR findings, exit code~1; the SARIF upload succeeds \\
+    \texttt{container-scan} & \textbf{failure} & Trivy gate: 9 CRITICAL with a fix, exit code~1 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\evidence[0.85]{run21.png}{Run \#21 (52288741893): only the two gates fail.}
+
+The Security tab now shows the 12 open alerts of the Semgrep gate (tool
+\emph{Semgrep OSS 1.190.0}, 310 rules in the uploaded analysis). They are the
+same 12 findings listed in Table~\ref{tab:blocking}:
+
+\begin{table}[H]
+  \centering
+  \caption{Code scanning alerts in GitHub $\rightarrow$ Security (analysis of \texttt{30215e1}).}
+  \begin{tabularx}{\linewidth}{L{5.7cm}C{1.4cm}Y}
+    \toprule
+    \textbf{Rule} & \textbf{Alerts} & \textbf{Files} \\
+    \midrule
+    \texttt{express-sequelize-injection} & 6 & \texttt{routes/login.ts}, \texttt{routes/search.ts}, 4 challenge snippets \\
+    \texttt{detected-jwt-token} & 3 & frontend unit tests \\
+    \texttt{detected-generic-secret} & 1 & \texttt{data/static/users.yml} \\
+    \texttt{remote-property-injection} & 1 & \texttt{routes/currentUser.ts} \\
+    \texttt{code-string-concat} & 1 & \texttt{routes/userProfile.ts} \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\evidence[0.95]{codescanning.png}{GitHub $\rightarrow$ Security $\rightarrow$ Code scanning after run \#21: 12 open alerts, all of severity Error.}
+
+GitHub itself tags the three \texttt{detected-jwt-token} alerts as
+\emph{Test}, because they are in unit-test files, which supports our triage
+of them as noise. The Security overview also shows a ``Code scanning
+configuration error: Semgrep OSS is reporting errors''. This does not mean
+that the upload failed: Semgrep records in the SARIF file the files it could
+not parse completely. In the local reproduction there are 18 such
+notifications: 12 syntax errors, mostly in the challenge snippets of
+\texttt{data/static/codefixes/}, which are code fragments rather than complete
+TypeScript files, and 6 partial parses (workflow files, the
+\texttt{Dockerfile} and other snippets). The scan ran and the 12 alerts were
+created; the notifications only say that those files were analysed partially.
+
+This is the state the exercise aims at: every red job is a gate that blocks
+for a documented reason, and every report (SARIF, \texttt{sca-report},
+Gitleaks SARIF) is still produced.
+
 \subsection{Security gate policy}
 
 The table reflects what the pipeline actually enforces after commit
-\texttt{0bdf419}, not only the intended policy.
+\texttt{30215e1} (run~\#21), not only the intended policy.
 
 \begin{table}[H]
   \centering
@@ -588,8 +671,8 @@ The table reflects what the pipeline actually enforces after commit
       report-only scan. &
       Security team, with the developer who owns the code (\texttt{nosemgrep} with justification). \\
     SCA (Dependency-Check) &
-      Nothing by policy (no \texttt{-{}-failOnCVSS}). The job fails only because of
-      the test archives. &
+      Nothing by policy (no \texttt{-{}-failOnCVSS}). Since \texttt{30215e1}
+      the test archives are excluded and the job passes. &
       All 135 vulnerabilities in 44 dependencies. &
       Security team / development team (suppression file). \\
     Container scanning (Trivy) &
@@ -610,9 +693,10 @@ Justification and decisions:
         many findings in code that never runs (Exercise~2 triage); blocking on
         all 61 would keep the pipeline red without improving security.
   \item \textbf{SCA} stays informational in this exercise because Option~A was
-        chosen. Our next step would be \texttt{-{}-failOnCVSS 9} with a
-        suppression file, and excluding \texttt{test/files/} (or suppressing the
-        three archives) so that the job fails only for a policy reason.
+        chosen. The three test archives are already excluded, so the job no
+        longer fails for a reason unrelated to policy. Our next step would be
+        \texttt{-{}-failOnCVSS 9} with a suppression file for accepted
+        findings.
   \item \textbf{Container scanning} blocks on what can be fixed by upgrading;
         unfixed findings such as \texttt{marsdb} must be tracked by a
         report-only scan and, if accepted, recorded in \texttt{.trivyignore}.
@@ -628,7 +712,7 @@ Justification and decisions:
   \centering
   \caption{Traceability from the seven Exercise~1 threats, plus the secret
     leakage addressed by the pre-commit hook (Exercise~1, Phase~3), to the
-    pipeline controls (runs \#7 to \#9).}
+    pipeline controls (runs \#7 to \#21).}
   \footnotesize
   \renewcommand{\arraystretch}{1.2}
   \begin{tabularx}{\linewidth}{L{2.3cm}L{2.3cm}L{4.1cm}L{1.5cm}Y}
@@ -637,7 +721,7 @@ Justification and decisions:
     \midrule
     1. SQL injection &
       SAST gate (Semgrep ERROR) &
-      Run \#8, \texttt{sast-scan}: \texttt{express-sequelize-}\allowbreak\texttt{injection} in \texttt{login.ts:34}, \texttt{search.ts:23} &
+      Runs \#8 and \#21 (Security tab): \texttt{express-sequelize-}\allowbreak\texttt{injection} in \texttt{login.ts:34}, \texttt{search.ts:23} &
       Covered &
       Both known injection points are detected and block the build. Limited
       to patterns Semgrep knows; no DAST. \\
@@ -695,10 +779,14 @@ Justification and decisions:
 \begin{itemize}
   \item \textbf{Gates that fail for the wrong reason.} Of the three red scan
         jobs in run~\#7, only Trivy failed because of the policy. A pipeline
-        that is always red (SCA archive errors, SARIF upload) teaches the team
-        to ignore red builds, which defeats the gates. Making the repository
-        public (or using an organisation with Code Security) and suppressing
-        the three test archives would leave only policy failures.
+        that is always red teaches the team to ignore red builds, which
+        defeats the gates. Making the repository public and excluding the
+        three test archives removed both false failures: in run~\#21 the only
+        red jobs are the two gates.
+  \item \textbf{Green is not the goal.} The automated fixes proposed for the
+        red jobs (Section~\ref{sec:final}) made the pipeline green by switching
+        gates off. A gate change has to be reviewed like any security
+        exception.
   \item \textbf{Hidden findings.} \texttt{ignore-unfixed}, \texttt{severity:
         CRITICAL} and \texttt{-{}-severity ERROR} all remove findings from the
         output, not only from the decision. Each gate should be paired with a
@@ -739,7 +827,7 @@ Justification and decisions:
 
 % ---------------------------------------------------------------------
 \appendix
-\section{Final \texttt{ci.yml}}
+\section{Final \texttt{ci.yml} (commit \texttt{30215e1})}
 \label{app:ciyml}
 
 \VerbatimInput[numbers=left,fontsize=\scriptsize]{../../.github/workflows/ci.yml}
