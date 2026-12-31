@@ -21,7 +21,7 @@
 \usepackage{titlesec}
 \usepackage{tocloft}
 \usepackage{xcolor}
-\usepackage{fancyvrb}
+\usepackage{fvextra}
 \usepackage[hidelinks]{hyperref}
 
 % ---------------------------------------------------------------------
@@ -129,7 +129,8 @@ A third run of the same commit, started manually
 scan the full Git history with Gitleaks (Section~\ref{sec:gitleaks}); its other
 four jobs gave the same results as run~\#8. The final state of the
 pipeline, after the repository was made public and one false failure was
-removed, is run~\#21 (Section~\ref{sec:final}). Job logs of a public
+removed, is run~\#21 (Section~\ref{sec:final}); run~\#23 repeats it after
+every action was pinned by commit SHA. Job logs of a public
 repository can only be read after signing in to GitHub, so the relevant log
 excerpts are reproduced in the report; the \texttt{sca-report} HTML and the
 Gitleaks SARIF are delivered together with this PDF.
@@ -146,7 +147,8 @@ deviation kept from Exercise~2: Trivy is still pinned to the commit SHA of
 \texttt{aquasecurity/trivy-action} v0.36.0 instead of the tag
 \texttt{@0.28.0}, because the version tags of that action were rewritten to
 malicious code in March~2026 (GHSA-69fq-xp46-6x23). The pinned action
-installs Trivy v0.70.0. The image tarball is still written to
+installs Trivy v0.70.0. In runs \#7 to \#21 only Trivy was pinned; since
+commit \texttt{b863695} every action is (Section~\ref{sec:pinning}). The image tarball is still written to
 \nolinkurl{/tmp/juice-shop-image.tar} by \texttt{build} and downloaded to the
 same path by \texttt{container-scan}.
 
@@ -653,10 +655,63 @@ This is the state the exercise aims at: every red job is a gate that blocks
 for a documented reason, and every report (SARIF, \texttt{sca-report},
 Gitleaks SARIF) is still produced.
 
+\subsection{Pinning every action by commit SHA (run \#23)}
+\label{sec:pinning}
+
+The Exercise~2 report planned to pin all actions by commit SHA, and Semgrep
+flags every \texttt{uses} line that points to a tag or a branch. Commit
+\texttt{b863695} (\texttt{ci: Pin all actions by commit SHA}) replaces the
+17 remaining references in \texttt{ci.yml} and \texttt{hello-world.yml} with
+the SHAs that run~\#9 had resolved, each with the version as a comment, for
+example \texttt{actions/checkout@11d5960a\ldots\ \#~v4.4.0}. Before the
+commit, each SHA was checked against the tag in the upstream repository.
+\texttt{Dependency-Check\_Action} has no recent release tag, so it is pinned
+to the commit of its \texttt{main} branch on 28~Dec~2026. Only the
+\texttt{uses} lines change.
+
+\begin{table}[H]
+  \centering
+  \caption{Run \#23 (ID 52865603819, \texttt{push} of \texttt{b863695}, 31~Dec~2026).}
+  \begin{tabularx}{\linewidth}{L{3cm}L{2cm}Y}
+    \toprule
+    \textbf{Job} & \textbf{Result} & \textbf{Why} \\
+    \midrule
+    \texttt{build} & success & every action downloaded by SHA, image built \\
+    \texttt{sca-scan} & success & 55 dependencies, 45 vulnerable, 152 vulnerabilities, report only (see below) \\
+    \texttt{secret-scan} & success & 1 commit scanned, no leaks \\
+    \texttt{sast-scan} & \textbf{failure} & Semgrep gate: 12 ERROR findings (118 rules, 1119 files); the SARIF upload succeeds \\
+    \texttt{container-scan} & \textbf{failure} & Trivy gate: 9 CRITICAL, the same as run~\#21 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+In the log of every job, each action appears in a line that starts with
+\texttt{Download action repository} and ends with its full SHA (for
+checkout, \texttt{SHA:11d5960a\ldots}), so the runner fetched the exact
+commits. The Hello World workflow of the same push also
+succeeds. The two gates give the same result as in run~\#21, as expected,
+because no code changed.
+
+The only difference is in the SCA report: 55 dependencies, 45 vulnerable and
+152 vulnerabilities, against 54, 44 and 135 in run~\#21. The lockfiles did not
+change. The extra findings are new advisories for \texttt{tar}~7.5.22,
+\texttt{ws} and \texttt{js-yaml}, plus a second \texttt{js-yaml} version
+reported for the first time. The cause is that
+\texttt{Dependency-Check\_Action} builds a container
+\texttt{FROM owasp/dependency-check-action:latest}, and that image (with
+its vulnerability data) had a different digest in the two runs
+(\texttt{04c5ebb3\ldots} in run~\#21, \texttt{de9955f3\ldots} in run~\#23).
+Pinning the action by SHA fixes its code, not the image it pulls. For an
+informational SCA job this is acceptable, and it even shows that the same
+dependencies become more vulnerable over time without any change in the
+code. It does mean that full reproducibility would also require pinning the
+image by digest.
+
 \subsection{Security gate policy}
 
 The table reflects what the pipeline actually enforces after commit
-\texttt{30215e1} (run~\#21), not only the intended policy.
+\texttt{30215e1} (run~\#21), not only the intended policy. Commit
+\texttt{b863695} (run~\#23) only pins the actions and does not change it.
 
 \begin{table}[H]
   \centering
@@ -712,7 +767,7 @@ Justification and decisions:
   \centering
   \caption{Traceability from the seven Exercise~1 threats, plus the secret
     leakage addressed by the pre-commit hook (Exercise~1, Phase~3), to the
-    pipeline controls (runs \#7 to \#21).}
+    pipeline controls (runs \#7 to \#23).}
   \footnotesize
   \renewcommand{\arraystretch}{1.2}
   \begin{tabularx}{\linewidth}{L{2.3cm}L{2.3cm}L{4.1cm}L{1.5cm}Y}
@@ -799,9 +854,12 @@ Justification and decisions:
   \item \textbf{Supply chain of the pipeline itself.} Semgrep flags 17
         \texttt{uses} lines that reference a tag or a branch
         (\texttt{actions/checkout@v4}, \texttt{gitleaks-action@v2},
-        \texttt{Dependency-Check\_Action@main}, \ldots). Only Trivy is pinned
-        by SHA. Pinning the remaining actions by SHA, announced in the
-        Exercise~2 report, is still to do.
+        \texttt{Dependency-Check\_Action@main}, \ldots) in runs \#7 to \#21.
+        All actions are pinned by SHA since commit \texttt{b863695}
+        (run~\#23, Section~\ref{sec:pinning}). Two gaps remain: the
+        Dependency-Check image is still pulled as \texttt{:latest}, and pinned
+        SHAs do not update themselves, so a tool such as Dependabot is needed
+        to propose new versions for review.
   \item \textbf{What static gates cannot see.} Access control, transport
         security and rate limiting (threats~3, 5 and~7) need DAST or
         configuration checks on the deployed service.
@@ -827,9 +885,9 @@ Justification and decisions:
 
 % ---------------------------------------------------------------------
 \appendix
-\section{Final \texttt{ci.yml} (commit \texttt{30215e1})}
+\section{Final \texttt{ci.yml} (commit \texttt{b863695})}
 \label{app:ciyml}
 
-\VerbatimInput[numbers=left,fontsize=\scriptsize]{../../.github/workflows/ci.yml}
+\VerbatimInput[numbers=left,fontsize=\scriptsize,breaklines,breakanywhere]{../../.github/workflows/ci.yml}
 
 \end{document}
