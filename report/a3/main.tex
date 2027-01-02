@@ -132,8 +132,9 @@ pipeline, after the repository was made public and one false failure was
 removed, is run~\#21 (Section~\ref{sec:final}); run~\#23 repeats it after
 every action was pinned by commit SHA. Job logs of a public
 repository can only be read after signing in to GitHub, so the relevant log
-excerpts are reproduced in the report; the \texttt{sca-report} HTML and the
-Gitleaks SARIF are delivered together with this PDF.
+excerpts and findings are reproduced in the report. The full
+\texttt{sca-report} HTML (run~\#7) and the Gitleaks SARIF (run~\#9) can be
+downloaded from the run pages until 27~March~2027.
 
 \evidence[0.85]{run7.png}{Run \#7 (52141918397): \texttt{build} succeeds, the three scan jobs fail.}
 \evidence[0.85]{run8.png}{Run \#8 (52144622995): \texttt{secret-scan} added; it is the only scan job that passes.}
